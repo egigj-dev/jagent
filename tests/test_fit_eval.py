@@ -59,6 +59,7 @@ def test_report_shows_counts_sweep_wrong_postings_and_the_limitation(root):
     assert "Accuracy 67% · precision 67% · recall 67%" in text
     assert "| 2 | apply | 60 | skip | wrong | because 2 |" in text
     assert "| 90 |" in text and "Limitation:" in text and "900001" not in text and "| 7 |" not in text
+    assert "Labels: 3 apply, 3 skip. A scorer that always said skip would score 50%" in text
 
 
 def test_missing_failed_and_stale_recordings_are_reported(root, monkeypatch):
@@ -154,3 +155,25 @@ def test_committed_decisions_and_recordings_belong_to_real_postings_and_are_well
     for path in (ROOT / "fit").glob("*.fixture"):
         assert path.stem in real
         assert set(load(path)) >= {"posting_id", "model", "prompt_version", "profile_version", "job_snapshot_id", "fit", "error"}
+
+
+def test_baseline_is_refused_when_one_class_is_too_rare(root, capsys):
+    # One apply label: a scorer that always says skip would already look accurate, so no baseline is stored.
+    for posting_id in (1, 2):
+        save(root / "decisions" / f"{posting_id}.fixture", {"expected": "skip", "reason": ""}, "x")
+    recorded(root)
+    assert fit_eval.main([str(root)]) == 0
+    printed = capsys.readouterr().out
+    assert "Labels: apply=1 skip=5; always skip would score 83%" in printed
+    assert fit_eval.main([str(root), "--set-baseline"]) == 1
+    assert "Baseline refused: need at least 3 labelled postings per class, have apply=1 skip=5." in capsys.readouterr().out
+    assert not (root / "baseline.json").exists() and (root / "eval_results.md").exists()
+
+
+def test_committed_fit_evaluation_passes_its_gate():
+    # Reads the real fixture root. Once decisions, recordings and a baseline are committed, editing the fit
+    # prompt or schema makes the recordings stale and this test fails; until then it is reported as skipped.
+    from evals.data import ROOT
+    if not (ROOT / "baseline.json").exists():
+        pytest.skip("no fit baseline committed yet")
+    assert fit_eval.check(fit_eval.load_cases(ROOT), ROOT / "baseline.json", fit_eval.APPLY_THRESHOLD) == []

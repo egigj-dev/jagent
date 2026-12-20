@@ -11,6 +11,7 @@ from evals.record_fit import load_profile, prompt_version, real_postings, versio
 from jagent.graph import APPLY_THRESHOLD
 
 SWEEP = (50, 60, 70, 80, 90)
+MIN_PER_CLASS = 3   # a baseline needs at least this many apply and this many skip labels
 LIMITATION = ("Every frozen posting was already in the top 3% of embedding matches, so this measures "
               "fit only among strong shortlist candidates, and decisions judge the synthetic profile.")
 
@@ -64,6 +65,13 @@ def rates(counts):
             "recall": counts["tp"] / (counts["tp"] + counts["fn"]) if counts["tp"] + counts["fn"] else None}
 
 
+def majority(cases):
+    # Accuracy of a scorer that always predicts the more common label, and which label that is.
+    counts = {label: sum(case["expected"] == label for case in cases) for label in ("apply", "skip")}
+    label = "apply" if counts["apply"] > counts["skip"] else "skip"
+    return counts, label, counts[label] / len(cases)
+
+
 def percent(value):
     return "n/a" if value is None else f"{value:.0%}"
 
@@ -73,12 +81,15 @@ def report(cases, threshold):
     counts = confusion(used, threshold)
     values = rates(counts)
     models = sorted({case["recording"]["model"] for case in used})
+    class_totals, always, always_accuracy = majority(used) if used else ({}, "skip", None)
     lines = [
         "# Fit evaluation", "",
         f"Model: {', '.join(models)} · prompt version {prompt_version()} · threshold {threshold} · "
         f"{len(used)} labelled postings", "",
         f"Accuracy {percent(values['accuracy'])} · precision {percent(values['precision'])} · "
         f"recall {percent(values['recall'])}. One posting moves accuracy by {percent(1 / len(used)) if used else 'n/a'}.", "",
+        f"Labels: {class_totals.get('apply')} apply, {class_totals.get('skip')} skip. A scorer that always said "
+        f"{always} would score {percent(always_accuracy)}, so accuracy only means something above that.", "",
         "| | Predicted apply | Predicted skip |", "|---|---|---|",
         f"| **Expected apply** | {counts['tp']} (TP) | {counts['fn']} (FN) |",
         f"| **Expected skip** | {counts['fp']} (FP) | {counts['tn']} (TN) |", "",
@@ -121,8 +132,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     cases = load_cases(args.root)
     baseline_path = args.root / "baseline.json"
-    # Public results sit at the repository root; a private root keeps its results beside its data.
-    results_path = Path(__file__).resolve().parent.parent / "eval_results.md" if args.root == ROOT else args.root / "eval_results.md"
+    # Results live beside the data, so the fixture privacy audit also covers them.
+    results_path = args.root / "eval_results.md"
     if args.check:
         failures = check(cases, baseline_path, APPLY_THRESHOLD)
         for failure in failures:
@@ -137,9 +148,15 @@ def main(argv=None):
         return 1
     results_path.write_text(report(cases, APPLY_THRESHOLD))
     values = rates(confusion(used, APPLY_THRESHOLD))
+    totals, always, always_accuracy = majority(used)
     print(f"Accuracy {percent(values['accuracy'])} precision {percent(values['precision'])} "
           f"recall {percent(values['recall'])} over {len(used)} postings; wrote {results_path}")
+    print(f"Labels: apply={totals['apply']} skip={totals['skip']}; always {always} would score {percent(always_accuracy)}")
     if args.set_baseline:
+        if min(totals.values()) < MIN_PER_CLASS:
+            print(f"Baseline refused: need at least {MIN_PER_CLASS} labelled postings per class, "
+                  f"have apply={totals['apply']} skip={totals['skip']}.")
+            return 1
         baseline_path.write_text(json.dumps({"accuracy": values["accuracy"], "labeled": len(used),
                                              "threshold": APPLY_THRESHOLD, "prompt_version": prompt_version()},
                                             indent=2) + "\n")
