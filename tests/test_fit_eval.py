@@ -177,3 +177,41 @@ def test_committed_fit_evaluation_passes_its_gate():
     if not (ROOT / "baseline.json").exists():
         pytest.skip("no fit baseline committed yet")
     assert fit_eval.check(fit_eval.load_cases(ROOT), ROOT / "baseline.json", fit_eval.APPLY_THRESHOLD) == []
+
+
+def test_publish_writes_aggregates_only(root, monkeypatch):
+    summary_path = root / "summary.json"
+    monkeypatch.setattr(fit_eval, "SUMMARY", summary_path)
+    recorded(root)
+    assert fit_eval.main([str(root), "--publish"]) == 0
+    text = summary_path.read_text()
+    summary = json.loads(text)
+    assert summary == {
+        "profile": "private", "labeled": 6, "apply": 3, "skip": 3, "accuracy": 4 / 6, "precision": 2 / 3,
+        "recall": 2 / 3, "majority_label": "skip", "majority_accuracy": 0.5, "threshold": 70,
+        "model": "model-x", "prompt_version": record_fit.prompt_version(), "evaluated_on": summary["evaluated_on"]}
+    # No posting ids, titles or reasons may leave a private evaluation.
+    assert "Job " not in text and "because" not in text and "model-x" in text
+
+
+def test_publish_is_refused_for_lopsided_labels(root, monkeypatch, capsys):
+    summary_path = root / "summary.json"
+    monkeypatch.setattr(fit_eval, "SUMMARY", summary_path)
+    for posting_id in (1, 2):
+        save(root / "decisions" / f"{posting_id}.fixture", {"expected": "skip", "reason": ""}, "x")
+    recorded(root)
+    assert fit_eval.main([str(root), "--publish"]) == 1
+    assert "Summary refused: need at least 3" in capsys.readouterr().out
+    assert not summary_path.exists()
+
+
+def test_published_summary_matches_the_current_prompt_and_threshold():
+    # CI cannot see private decisions, so it checks the committed aggregates: editing the fit prompt or the
+    # threshold without re-running the private evaluation and publishing again fails here.
+    if not fit_eval.SUMMARY.exists():
+        pytest.skip("no fit summary published yet")
+    summary = json.loads(fit_eval.SUMMARY.read_text())
+    assert summary["prompt_version"] == record_fit.prompt_version(), (
+        "The fit prompt or schema changed since the last published evaluation; re-record, re-evaluate "
+        "(python -m evals.record_fit / evals.fit_eval --publish) and commit evals/fit_summary.json.")
+    assert summary["threshold"] == fit_eval.APPLY_THRESHOLD, "The threshold changed; re-evaluate and publish again."

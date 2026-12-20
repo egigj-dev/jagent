@@ -1,8 +1,10 @@
 # Record one fit-score call per real posting into fit/; this is the only eval script besides record.py
 # and run_graph.py that calls a model. A recording stores the prompt, profile and job versions it was made
-# with, so evals.fit_eval can tell when it is stale. Usage: uv run python -m evals.record_fit
+# with, so evals.fit_eval can tell when it is stale. Usage: uv run python -m evals.record_fit [root]
+import argparse
 from datetime import UTC, datetime
 import json
+from pathlib import Path
 import time
 
 from evals.data import ROOT, job_text, load, save
@@ -63,14 +65,17 @@ def record(fit_fn, model, root=ROOT, pause=0):
         print(f"Recorded {posting['id']}: score={score} error={result['error']}", flush=True)
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="record_fit")
+    parser.add_argument("root", nargs="?", type=Path, default=ROOT)
+    args = parser.parse_args(argv)
     try:
         settings = analysis.llm_settings()
     except ValueError as error:
         print(str(error))
         return 1
     fit_fn, _ = fit_and_draft(chat_model(settings))
-    record(fit_fn, settings["LLM_MODEL"], pause=analysis.REQUEST_PAUSE_SECONDS)
+    record(fit_fn, settings["LLM_MODEL"], args.root, analysis.REQUEST_PAUSE_SECONDS)
     return 0
 
 
