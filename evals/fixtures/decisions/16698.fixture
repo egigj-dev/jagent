@@ -1,0 +1,5 @@
+# Human apply/skip decision for the synthetic profile; null expected means unlabeled.
+{
+  "expected": "skip",
+  "reason": "Don't meet location, experience/background requirements"
+}
