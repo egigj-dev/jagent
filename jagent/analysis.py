@@ -115,6 +115,14 @@ def parse_analysis(content):
     return Analysis.model_validate_json(fenced.group(1) if fenced else content)
 
 
+def check_evidence(candidate, job):
+    posting_text = " ".join([job["title"] or "", job["company"] or "",
+                             *job["locations"], job["description"]])
+    if any(quote and " ".join(quote.split()) not in " ".join(posting_text.split())
+           for quote in candidate.evidence.values()):
+        raise EvidenceError("Evidence is not a verbatim posting quote")
+
+
 def error_type(error):
     if isinstance(error, httpx.HTTPStatusError):
         return f"http_{error.response.status_code}"
@@ -167,11 +175,7 @@ def analyze(llm_fn=None, settings=None):
                                             chat(job, profile_text, settings, feedback))
                     tokens += used_tokens
                     candidate = parse_analysis(content)
-                    posting_text = " ".join([job["title"] or "", job["company"] or "",
-                                             *job["locations"], job["description"]])
-                    if any(quote and " ".join(quote.split()) not in " ".join(posting_text.split())
-                           for quote in candidate.evidence.values()):
-                        raise EvidenceError("Evidence is not a verbatim posting quote")
+                    check_evidence(candidate, job)
                     result = candidate
                     break
                 except (httpx.HTTPError, ValidationError, json.JSONDecodeError, EvidenceError) as error:
