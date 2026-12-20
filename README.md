@@ -55,6 +55,18 @@ Edit those files with your database credentials, API settings and search profile
 Then follow the [setup guide](docs/setup.md) to start the database, run the
 pipeline and open the dashboard. It also covers tests and optional deployment.
 
+### MCP server
+
+`uv run python -m jagent.mcp_server` starts an MCP server over stdio with one
+read-only tool, `score_job`. It scores pasted job text against your active profile
+(0-100, with reasons and gaps) and never drafts, applies or sends anything. To
+use it from Claude Desktop on another machine, run it over SSH:
+
+```json
+{"mcpServers": {"jagent": {"command": "ssh",
+  "args": ["you@your-server", "cd ~/jagent && ~/.local/bin/uv run --quiet python -m jagent.mcp_server"]}}}
+```
+
 ## Limitations
 
 Source formats can change, and some sites require imports from a home connection.
