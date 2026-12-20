@@ -1,5 +1,7 @@
 # Run the posting graph over the frozen eval postings; rows holds one outcome per posting.
 # Usage: uv run python -m evals.run_graph   (needs LLM_BASE_URL, LLM_API_KEY and LLM_MODEL, like jagent analyze)
+import time
+
 from jagent import analysis
 from jagent.graph import analyze_job, build_graph, chat_model, fit_and_draft
 
@@ -14,9 +16,12 @@ def load_profile(root=ROOT):
     return (root / "profile.md").read_text().split("\n", 1)[1]
 
 
-def run_all(app, postings, profile):
+def run_all(app, postings, profile, pause=0):
+    # pause: seconds to wait between postings so a live run stays under provider rate limits.
     rows = []
     for posting in postings:
+        if rows:
+            time.sleep(pause)
         row = {"id": posting["id"], "title": posting["title"], "score": None,
                "route": None, "salary_ok": None, "error": None}
         try:
@@ -38,7 +43,7 @@ def main():
         return 1
     fit_fn, draft_fn = fit_and_draft(chat_model(settings))
     app = build_graph(lambda job, profile: analyze_job(job, profile, settings), fit_fn, draft_fn)
-    rows = run_all(app, load_postings(), load_profile())
+    rows = run_all(app, load_postings(), load_profile(), analysis.REQUEST_PAUSE_SECONDS)
     for row in rows:
         print(f"{row['id']:>7}  score={row['score']}  route={row['route']}  "
               f"salary_ok={row['salary_ok']}  error={row['error']}  {row['title'][:40]}")
