@@ -9,7 +9,9 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from evals.compare import convert
-from evals.data import ROOT, job_text, load, save, validate_labels
+from evals.data import (
+    DECISION_COMMENT, ROOT, job_text, load, load_decision, save, validate_decision, validate_labels,
+)
 from evals.show import claim_origins
 from jagent.briefing.evidence import SYNONYMS, job_excerpts, mentions, profile_excerpts
 
@@ -61,6 +63,7 @@ def posting_context(posting_id):
               for draft in drafts]
     skills = [draft.skill for draft in drafts]
     return {"posting": posting, "claims": claims, "labels": labels,
+            "decision": load_decision(ROOT, posting_id),
             "job_html": highlighted_text(text, skills), "profile_html": highlighted_text(profile, skills),
             "missed_text": "\n".join(labels["missed_requirements"] or []),
             "reviewed": labels["missed_requirements"] == []}
@@ -81,7 +84,9 @@ def index(request: Request):
         context = posting_context(posting_id)
         postings.append({"id": posting_id, "title": context["posting"]["title"],
                          "status": label_status(context["labels"], len(context["claims"])),
-                         "labeled": len(context["labels"]["claims"]), "total": len(context["claims"])})
+                         "labeled": len(context["labels"]["claims"]), "total": len(context["claims"]),
+                         "decision": ("n/a" if context["posting"].get("adversarial")
+                                      else context["decision"]["expected"] or "unlabeled")})
     return templates.TemplateResponse(request=request, name="label.html", context={"postings": postings})
 
 
@@ -124,6 +129,25 @@ async def save_posting(request: Request, posting_id: int):
         position = ids.index(posting_id) + 1
         target = f"/postings/{ids[position]}?saved=1" if position < len(ids) else "/?saved=1"
     return RedirectResponse(target, status_code=303)
+
+
+@app.post("/postings/{posting_id}/decision")
+async def save_decision(request: Request, posting_id: int):
+    context = posting_context(posting_id)
+    if context["posting"].get("adversarial"):
+        raise HTTPException(400, "Synthetic adversarial postings have no apply/skip decision")
+    values = parse_qs((await request.body()).decode("utf-8"), keep_blank_values=True)
+    fields = {key: entries[-1] for key, entries in values.items()}
+    decision = {"expected": fields.get("expected") or None, "reason": fields.get("reason", "").strip()}
+    try:
+        if any(key not in ("expected", "reason") or len(entries) != 1 for key, entries in values.items()):
+            raise ValueError("The form contains an unknown or repeated field.")
+        validate_decision(decision)
+    except ValueError as error:
+        context.update(decision=decision, error=str(error))
+        return templates.TemplateResponse(request=request, name="label.html", context=context, status_code=422)
+    save(ROOT / "decisions" / f"{posting_id}.fixture", decision, DECISION_COMMENT)
+    return RedirectResponse(f"/postings/{posting_id}?saved=1", status_code=303)
 
 
 def main():

@@ -1,4 +1,4 @@
-<!-- Evaluation guide; fixtures freeze public inputs and record.py is the sole model-calling script. -->
+<!-- Evaluation guide; fixtures freeze public inputs, and only record.py, record_fit.py and run_graph.py call a model. -->
 # Briefing baseline
 
 Run the frozen baseline and privacy audit from the repository root:
@@ -80,7 +80,7 @@ responses with:
 uv run python -m evals.record
 ```
 
-Only this script calls a model. It calls the existing analysis request and
+This script calls a model. It calls the existing analysis request and
 parser, without altering the pipeline, storing anything in PostgreSQL, or
 retrying invalid generated analyses. Successful recordings are reused;
 requests rejected with HTTP 429 and no output can be resumed. Pricing uses the
@@ -138,3 +138,40 @@ matching literals are sanitized. Original assertions and posting deduplication
 equivalence are preserved. When employer redaction changes a frozen input hash,
 the recording keeps its original hash as `recorded_job_snapshot_id` and updates
 `job_snapshot_id` to identify the sanitized public view. No model is called.
+
+# Fit evaluation
+
+Does the scorer separate postings you would apply to from those you would skip?
+Decisions are your labels, recordings are real model scores, and the metrics are
+computed offline from both.
+
+1. **Label.** Run `uv run python -m evals.label` and open http://127.0.0.1:8001.
+   Each real posting has a Decision panel: Apply, Skip or Unlabeled, plus a
+   one-line reason. Judge the **synthetic profile shown on the page**, because
+   that is the profile the model sees. Decisions save to `fixtures/decisions/`.
+   The three synthetic adversarial postings take no decision.
+2. **Record** (calls the model, needs `LLM_*` in `.env`):
+   `uv run python -m evals.record_fit`. It stores one score per real posting in
+   `fixtures/fit/`, with the prompt, profile and job versions. Current
+   recordings are skipped, so it is cheap to re-run.
+3. **Measure** (offline): `uv run python -m evals.fit_eval` prints accuracy,
+   precision and recall for "apply", and writes `eval_results.md` with the
+   confusion matrix, a threshold sweep and every posting.
+4. **Set the baseline** once the numbers look right:
+   `uv run python -m evals.fit_eval --set-baseline`.
+5. **Gate**: `uv run python -m evals.fit_eval --check` exits 1 when a labelled
+   posting has no recording, when a recording is stale, when fewer postings are
+   labelled than the baseline used, or when accuracy falls below the baseline.
+
+Editing the fit prompt or its output schema changes the prompt version, so every
+recording becomes stale and the gate fails until you re-record. That shows the
+new numbers next to the change. The gate cannot tell whether a new prompt is
+better without a re-record.
+
+Pass a directory to evaluate private data, such as `uv run python -m evals.fit_eval
+evals/private`. Its baseline and results stay in that directory.
+
+Every frozen posting was already in the top 3% of embedding matches. The eval
+measures fit among strong shortlist candidates, not against random postings.
+With about twenty postings, one posting moves accuracy by five points; read
+the counts, not only the percentages.

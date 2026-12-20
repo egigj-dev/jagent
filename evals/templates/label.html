@@ -70,6 +70,20 @@
       <div class="source-text" tabindex="0" aria-label="Synthetic profile">{{ profile_html|safe }}</div>
     </section>
   </div>
+  {% if not posting.adversarial %}
+  <form method="post" action="/postings/{{ posting.id }}/decision" class="panel">
+    <h2>Decision</h2>
+    <p class="muted">Would the synthetic candidate shown above apply to this job?</p>
+    <div class="options">
+    {% for value, text in [('', 'Unlabeled'), ('apply', 'Apply'), ('skip', 'Skip')] %}
+      <label><input type="radio" name="expected" value="{{ value }}"{% if (decision.expected or '') == value %} checked{% endif %}>{{ text }}</label>
+    {% endfor %}
+    </div>
+    <label for="decision-reason">Reason, one line</label>
+    <textarea id="decision-reason" name="reason" rows="2">{{ decision.reason }}</textarea>
+    <div class="actions"><button type="submit">Save decision</button></div>
+  </form>
+  {% endif %}
   <h2>Claims</h2>
   <p class="muted">Skill mentions and known aliases are highlighted above. Leave a claim unlabeled to review it later.</p>
   <form method="post" action="/postings/{{ posting.id }}">
@@ -102,11 +116,11 @@
   <p class="muted">A posting is labeled when all claims have labels and missed requirements have been reviewed.</p>
   <section class="panel">
     <table>
-      <thead><tr><th scope="col">Posting</th><th scope="col">Role</th><th scope="col">Progress</th></tr></thead>
+      <thead><tr><th scope="col">Posting</th><th scope="col">Role</th><th scope="col">Progress</th><th scope="col">Decision</th></tr></thead>
       <tbody>
       {% for item in postings %}
-      <tr><td><a href="/postings/{{ item.id }}">{{ item.id }}</a></td><td>{{ item.title }}</td><td class="status">{{ item.status }}<span class="progress">{{ item.labeled }}/{{ item.total }} claims</span></td></tr>
-      {% else %}<tr><td colspan="3">No fixture postings.</td></tr>{% endfor %}
+      <tr><td><a href="/postings/{{ item.id }}">{{ item.id }}</a></td><td>{{ item.title }}</td><td class="status">{{ item.status }}<span class="progress">{{ item.labeled }}/{{ item.total }} claims</span></td><td class="status">{{ item.decision }}</td></tr>
+      {% else %}<tr><td colspan="4">No fixture postings.</td></tr>{% endfor %}
       </tbody>
     </table>
   </section>

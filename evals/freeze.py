@@ -60,7 +60,7 @@ def freeze():
     selected_ids = {row["id"] for row in rows}
     stale_ids = {posting["id"] for path in (ROOT / "postings").glob("*.fixture")
                  if not (posting := load(path)).get("adversarial") and posting["id"] not in selected_ids}
-    for directory in ("postings", "outputs", "labels"):
+    for directory in ("postings", "outputs", "labels", "decisions", "fit"):
         for posting_id in stale_ids:
             (ROOT / directory / f"{posting_id}.fixture").unlink(missing_ok=True)
     manifest = [entry for entry in manifest
