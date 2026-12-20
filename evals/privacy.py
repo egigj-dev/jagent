@@ -105,7 +105,8 @@ def audit():
             filename, number, context = line.split("\t", 2)
             exceptions.add((filename, int(number), context))
     problems = []
-    for entry in load(ROOT / "redactions.fixture"):
+    manifest = load(ROOT / "redactions.fixture")
+    for entry in manifest:
         path = REPO / entry["file"]
         scoped = posting_scope(path, entry["scope"])
         for value in remaining_identifiers(scoped, entry["identifiers"]):
@@ -115,6 +116,13 @@ def audit():
             for number, line in lines:
                 if (entry["file"], number, line) not in exceptions:
                     problems.append(f"{entry['file']}:{number}: employer identifier remains: {value}")
+    # Decision reasons are typed by hand, so check them against their posting's employer identifiers.
+    posting_identifiers = {Path(entry["file"]).stem: entry["identifiers"] for entry in manifest
+                           if entry["file"].startswith("evals/fixtures/postings/") and not entry["scope"]}
+    for path in sorted((ROOT / "decisions").glob("*.fixture")):
+        for value in remaining_identifiers(json.dumps(load(path), ensure_ascii=False),
+                                           posting_identifiers.get(path.stem, [])):
+            problems.append(f"{path.relative_to(REPO)}: employer identifier in decision reason: {value}")
     for directory in (ROOT, REPO / "tests"):
         for path in sorted(directory.rglob("*")):
             if not path.is_file() or path.suffix not in {".fixture", ".json", ".xml", ".html", ".py", ".md"}:

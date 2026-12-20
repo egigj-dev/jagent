@@ -155,10 +155,13 @@ computed offline from both.
    `fixtures/fit/`, with the prompt, profile and job versions. Current
    recordings are skipped, so it is cheap to re-run.
 3. **Measure** (offline): `uv run python -m evals.fit_eval` prints accuracy,
-   precision and recall for "apply", and writes `eval_results.md` with the
-   confusion matrix, a threshold sweep and every posting.
+   precision and recall for "apply", and writes `fixtures/eval_results.md` with the
+   confusion matrix, a threshold sweep and every posting. It also prints what a
+   scorer that always picks the more common label would score; accuracy only
+   means something above that.
 4. **Set the baseline** once the numbers look right:
-   `uv run python -m evals.fit_eval --set-baseline`.
+   `uv run python -m evals.fit_eval --set-baseline`. It refuses with fewer than
+   three labels in either class.
 5. **Gate**: `uv run python -m evals.fit_eval --check` exits 1 when a labelled
    posting has no recording, when a recording is stale, when fewer postings are
    labelled than the baseline used, or when accuracy falls below the baseline.
@@ -168,8 +171,8 @@ recording becomes stale and the gate fails until you re-record. That shows the
 new numbers next to the change. The gate cannot tell whether a new prompt is
 better without a re-record.
 
-Pass a directory to evaluate private data, such as `uv run python -m evals.fit_eval
-evals/private`. Its baseline and results stay in that directory.
+Decision reasons are committed to a public repository, so keep them free of
+employer names, contacts and URLs. `uv run python -m evals.privacy` checks them.
 
 Every frozen posting was already in the top 3% of embedding matches. The eval
 measures fit among strong shortlist candidates, not against random postings.

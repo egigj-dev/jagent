@@ -83,6 +83,23 @@ def test_dr_ansay_body_variant_is_reported_by_audit(tmp_path, monkeypatch, capsy
     assert "employer identifier remains: DrAnsay" in result
 
 
+def test_employer_name_in_a_decision_reason_is_reported_by_audit(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "evals" / "fixtures"
+    monkeypatch.setattr(privacy, "REPO", tmp_path)
+    monkeypatch.setattr(privacy, "ROOT", root)
+    record = {"id": 34491, "company": "Dr. Ansay", "description": "Python and SQL required."}
+    filename = "evals/fixtures/postings/34491.fixture"
+    save(tmp_path / filename, {**record, "company": company_token(record["company"])}, "Anonymized posting.")
+    save(root / "redactions.fixture", [{"file": filename, "scope": [], "identifiers":
+         identifier_hashes(employer_identifiers(record, record["company"]))}], "Employer audit.")
+    (tmp_path / "evals" / "allowed_terms.txt").write_text("# No identifier exceptions.\n")
+    save(root / "decisions" / "34491.fixture", {"expected": "apply", "reason": "Good stack"}, "Decision.")
+    assert audit()
+    save(root / "decisions" / "34491.fixture", {"expected": "apply", "reason": "Dr. Ansay uses my stack"}, "Decision.")
+    assert not audit()
+    assert "decisions/34491.fixture: employer identifier in decision reason: Dr. Ansay" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("suffix", ["GmbH", "AG", "Inc.", "Ltd", "LLC", "SE", "PLC", "B.V.", "GmbH & Co. KG"])
 def test_employer_legal_and_compact_variants(suffix):
     company = f"Invented Example {suffix}"
