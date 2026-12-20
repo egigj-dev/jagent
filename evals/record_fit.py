@@ -14,8 +14,12 @@ from jagent.graph import chat_model, fit_and_draft
 
 
 def prompt_version():
-    # Covers the system prompt and the output schema; a change to either needs a new recording.
-    return text_version(graph.FIT_SYSTEM + json.dumps(graph.FitScore.model_json_schema(), sort_keys=True))
+    # Covers everything that shapes the answer: the messages sent for a fixed sample input, the output
+    # schema, the structured-output method and the temperature. A change to any of them needs a new recording.
+    sample = graph.fit_messages({"title": "T", "company": "C", "locations": ["L"], "description": "D"},
+                                "P", {"seniority": "mid"})
+    return text_version(json.dumps([sample, graph.FitScore.model_json_schema(), graph.FIT_METHOD,
+                                    graph.TEMPERATURE], sort_keys=True))
 
 
 def real_postings(root=ROOT):

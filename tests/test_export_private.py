@@ -86,14 +86,41 @@ def test_null_fields_are_exported_as_empty_text(review_db, tmp_path):
     assert stored["explanation"] == "Explained." and stored["required_languages"] == ["English"]
 
 
-def test_a_reexport_keeps_decisions_you_edited_but_refreshes_the_rest(review_db, tmp_path):
+def snapshot(root):
+    return {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+
+def test_a_changed_dashboard_review_shows_up_after_reexport(review_db, tmp_path):
     export_private.export(review_db, tmp_path)
-    from evals.data import save
-    save(tmp_path / "decisions" / "1.fixture", {"expected": "skip", "reason": "Changed my mind"}, "edited")
+    review_db.execute("UPDATE reviews SET action='skip', reason='irrelevant', note='Changed my mind' WHERE posting_id=1")
     review_db.execute("UPDATE postings SET title='Renamed' WHERE id=1")
-    export_private.export(review_db, tmp_path)
+    result = export_private.export(review_db, tmp_path)
     assert load(tmp_path / "decisions" / "1.fixture") == {"expected": "skip", "reason": "Changed my mind"}
     assert load(tmp_path / "postings" / "1.fixture")["title"] == "Renamed"
+    assert result["kept"] == {"apply": 2, "skip": 4}
+
+
+def test_a_review_that_becomes_excluded_loses_all_of_its_files(review_db, tmp_path):
+    export_private.export(review_db, tmp_path)
+    record_fit.record(lambda job, profile, facts: FitScore(score=50, reasons=[], gaps=[]), "model-x", tmp_path)
+    for directory in ("postings", "outputs", "decisions", "fit"):
+        assert (tmp_path / directory / "2.fixture").exists()
+    review_db.execute("UPDATE reviews SET action='later', reason=NULL WHERE posting_id=2")
+    result = export_private.export(review_db, tmp_path)
+    assert result["removed"] == 4 and result["kept"] == {"apply": 3, "skip": 2}
+    for directory in ("postings", "outputs", "decisions", "fit"):
+        assert not (tmp_path / directory / "2.fixture").exists()
+        assert (tmp_path / directory / "1.fixture").exists()               # recordings of the others are kept
+    assert fit_eval.problems(fit_eval.load_cases(tmp_path)) == []          # and are still current
+
+
+def test_nothing_exportable_writes_and_deletes_nothing(review_db, tmp_path):
+    export_private.export(review_db, tmp_path)
+    before = snapshot(tmp_path)
+    review_db.execute("DELETE FROM reviews")
+    with pytest.raises(ValueError, match="No exportable reviews"):
+        export_private.export(review_db, tmp_path)        # e.g. the wrong database must not wipe the export
+    assert snapshot(tmp_path) == before
 
 
 def test_exported_set_runs_through_record_and_evaluate(review_db, tmp_path, capsys):
@@ -117,7 +144,7 @@ def test_export_runs_in_a_read_only_transaction_and_refuses_the_reserved_port(re
     monkeypatch.setattr(export_private, "connect", lambda: nullcontext(review_db))
     monkeypatch.setattr(export_private, "export", lambda connection, root: seen.append(
         connection.execute("SHOW transaction_read_only").fetchone()[0]) or
-        {"reviews": 0, "kept": {}, "excluded": {}, "no_explanation": 0})
+        {"reviews": 0, "kept": {}, "excluded": {}, "no_explanation": 0, "removed": 0})
     assert export_private.main([str(repo / "private")]) == 0
     assert seen == ["on"]
 

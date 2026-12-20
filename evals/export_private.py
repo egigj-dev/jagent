@@ -55,18 +55,23 @@ def export(connection, root):
     with connection.cursor(row_factory=dict_row) as cursor:
         rows = cursor.execute(QUERY, (profile_id,)).fetchall()
     kept, excluded, no_explanation = Counter(), Counter(), 0
-    root.mkdir(parents=True, exist_ok=True)
-    # The first line is a comment because the evaluation tools drop it when they read the profile.
-    (root / "profile.md").write_text(
-        f"<!-- Private evaluation profile exported from the database; {PRIVATE_NOTE}. -->\n{profile_text}")
+    exported = []
     for row in rows:
         expected = decision_for(row["action"], row["reason"])
         if expected is None:
             excluded[f"{row['action']}/{row['reason'] or '-'}"] += 1
-            continue
-        if row["analyzed_id"] is None:
+        elif row["analyzed_id"] is None:
             excluded["no analysis"] += 1
-            continue
+        else:
+            exported.append((row, expected))
+    if not exported:
+        # Nothing is written or deleted, so pointing at the wrong database cannot wipe an existing export.
+        raise ValueError(f"No exportable reviews; excluded: {dict(excluded) or 'none (no reviews)'}")
+    root.mkdir(parents=True, exist_ok=True)
+    # The first line is a comment because the evaluation tools drop it when they read the profile.
+    (root / "profile.md").write_text(
+        f"<!-- Private evaluation profile exported from the database; {PRIVATE_NOTE}. -->\n{profile_text}")
+    for row, expected in exported:
         kept[expected] += 1
         no_explanation += not row["explanation"]
         name = f"{row['id']}.fixture"
@@ -78,11 +83,19 @@ def export(connection, root):
             "employment_types": row["employment_types"], "salary": row["salary"],
             "evidence": row["evidence"], "explanation": row["explanation"]}},
              f"Private analysis exported from the database; {PRIVATE_NOTE}.")
-        # Decisions you edited by hand are kept; only new postings receive one.
-        if not (root / "decisions" / name).exists():
-            reason = (row["note"] or "").strip() or row["reason"] or "applied"
-            save(root / "decisions" / name, {"expected": expected, "reason": reason}, DECISION_COMMENT)
-    return {"reviews": len(rows), "kept": dict(kept), "excluded": dict(excluded), "no_explanation": no_explanation}
+        # The database is the source of truth, so every export rewrites the decision from the review.
+        reason = (row["note"] or "").strip() or row["reason"] or "applied"
+        save(root / "decisions" / name, {"expected": expected, "reason": reason}, DECISION_COMMENT)
+    # A posting that is no longer exported (review changed to later, a rule skip, ...) loses all of its files.
+    current = {f"{row['id']}.fixture" for row, _ in exported}
+    removed = 0
+    for directory in ("postings", "outputs", "decisions", "fit"):
+        for path in (root / directory).glob("*.fixture"):
+            if path.name not in current:
+                path.unlink()
+                removed += 1
+    return {"reviews": len(rows), "kept": dict(kept), "excluded": dict(excluded),
+            "no_explanation": no_explanation, "removed": removed}
 
 
 def main(argv=None):
@@ -102,6 +115,8 @@ def main(argv=None):
     kept = result["kept"]
     print(f"Reviews: {result['reviews']}; exported apply={kept.get('apply', 0)} skip={kept.get('skip', 0)} to {args.root}")
     print("Excluded: " + (", ".join(f"{key}={count}" for key, count in sorted(result["excluded"].items())) or "none"))
+    if result["removed"]:
+        print(f"Removed {result['removed']} files of postings that are no longer exported.")
     if result["no_explanation"]:
         print(f"{result['no_explanation']} exported postings have no stored explanation for the active profile.")
     return 0
