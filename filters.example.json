@@ -3,6 +3,12 @@
   "remote_regions": ["Europe", "Worldwide"],
   "remote_excluded": ["US only"],
   "exclude_title_keywords": ["unpaid"],
+  "salary_expectation": {
+    "EUR": {"year": 60000, "month": 5000},
+    "USD": {"year": 65000, "month": 5400},
+    "ALL": {"year": 3600000, "month": 300000},
+    "TRY": {"year": 1800000, "month": 150000}
+  },
   "local_locations": ["albania", "shqiperi", "tirana", "tirane"],
   "local_title_keywords": ["python", "developer", "programues", "software", "backend", "devops", "data", "ai", "ml", "machine learning", "cyber", "cybersecurity", "it"]
 }

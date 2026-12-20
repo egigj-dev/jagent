@@ -1,5 +1,7 @@
 # Graph tests; fake callables replace every LLM call, and recorded eval outputs replay the analyze step.
 # FIXTURE_PROFILE/POSTINGS come from the frozen eval fixtures; calls records which fake steps ran.
+import json
+from pathlib import Path
 from unittest.mock import Mock
 
 import httpx
@@ -10,7 +12,9 @@ from pydantic import ValidationError
 from evals.data import ROOT, load
 from evals.run_graph import load_postings, load_profile, run_all
 from jagent import analysis, graph
-from jagent.graph import APPLY_THRESHOLD, FitScore, build_graph, fit_and_draft, salary_ok
+from jagent.graph import (
+    APPLY_THRESHOLD, FitScore, build_graph, fit_and_draft, parse_salary_expectation, salary_ok,
+)
 
 POSTING = {"title": "Engineer", "company": "Acme", "locations": ["Remote"], "description": "Python and SQL."}
 
@@ -32,19 +36,44 @@ def make_graph(score=90, analyze_fn=None, draft_fn=None, **options):
     return build_graph(analyze_fn, lambda *args: fit(score), draft_fn, **options), draft_fn
 
 
+WANTED = {"EUR": {"year": 50, "month": 5}, "USD": {"year": 60, "month": None}, "TRY": {"year": 900, "month": 80}}
+
+
+def pay(low=40, high=60, currency="EUR", period="year"):
+    return {"min": low, "max": high, "currency": currency, "period": period}
+
+
 @pytest.mark.parametrize("salary,expectation,expected", [
-    (None, {"min": 50, "currency": "EUR", "period": "year"}, None),
-    ({"min": 40, "max": 60, "currency": "EUR", "period": "year"}, None, None),
-    ({"min": 40, "max": 60, "currency": "USD", "period": "year"}, {"min": 50, "currency": "EUR", "period": "year"}, None),
-    ({"min": 4, "max": 6, "currency": "EUR", "period": "month"}, {"min": 50, "currency": "EUR", "period": "year"}, None),
-    ({"min": 40, "max": 60, "currency": "EUR", "period": None}, {"min": 50, "currency": "EUR", "period": "year"}, None),
-    ({"min": 40, "max": 60, "currency": "EUR", "period": "year"}, {"min": 50, "currency": "EUR", "period": "year"}, True),
-    ({"min": 40, "max": 49, "currency": "EUR", "period": "year"}, {"min": 50, "currency": "EUR", "period": "year"}, False),
-    ({"min": 50, "max": None, "currency": "EUR", "period": "year"}, {"min": 50, "currency": "EUR", "period": "year"}, True),
-    ({"min": None, "max": None, "currency": "EUR", "period": "year"}, {"min": 50, "currency": "EUR", "period": "year"}, None),
+    (None, WANTED, None),                                    # posting states no salary
+    (pay(), None, None),                                     # no expectation configured
+    (pay(), WANTED, True),                                   # top of range reaches the expectation
+    (pay(40, 49), WANTED, False),                            # top of range is below it
+    (pay(50, None), WANTED, True),                           # only a minimum is stated: use it
+    (pay(None, None), WANTED, None),                         # range present but empty
+    (pay(period="month", low=4, high=6), WANTED, True),      # month has its own amount, no conversion
+    (pay(period="month", low=3, high=4), WANTED, False),
+    (pay(currency="TRY", low=800, high=850), WANTED, False),
+    (pay(currency="eur"), WANTED, True),                     # currency case is normalised
+    (pay(currency="USD", period="month"), WANTED, None),     # amount left null for that period
+    (pay(currency="ALL"), WANTED, None),                     # no amount for this currency
+    (pay(currency=None), WANTED, None),
+    (pay(period=None), WANTED, None),                        # unknown period cannot be compared
+    (pay(period="week"), WANTED, None),
 ])
 def test_salary_ok(salary, expectation, expected):
     assert salary_ok(salary, expectation) is expected
+
+
+def test_salary_expectation_config():
+    assert parse_salary_expectation({}) is None
+    parsed = parse_salary_expectation({"salary_expectation": {"EUR": {"year": 60000, "month": 5000}, "ALL": {}}})
+    assert parsed == {"EUR": {"year": 60000.0, "month": 5000.0}, "ALL": {}}
+    example = json.loads((Path(__file__).resolve().parent.parent / "filters.example.json").read_text())
+    assert set(parse_salary_expectation(example)) == {"ALL", "EUR", "USD", "TRY"}
+    for bad in ({"GBP": {"year": 1}}, {"eur": {"year": 1}}, {"EUR": {"yearly": 1}}, {"EUR": {"week": 1}},
+                {"EUR": {"year": 0}}, {"EUR": {"year": -5}}, {"EUR": {"year": "lots"}}, {"EUR": 5}):
+        with pytest.raises(ValueError):
+            parse_salary_expectation({"salary_expectation": bad})
 
 
 @pytest.mark.parametrize("score,drafted", [(APPLY_THRESHOLD - 1, False), (APPLY_THRESHOLD, True)])
@@ -59,7 +88,7 @@ def test_threshold_decides_whether_a_draft_is_written(score, drafted):
 def test_salary_rule_runs_without_the_llm():
     salary = {"min": 40, "max": 49, "currency": "EUR", "period": "year"}
     app, _ = make_graph(analyze_fn=Mock(return_value=facts(salary=salary, evidence={"seniority": "mid", "required_languages": "English", "salary": "40-49"})),
-                        salary_expectation={"min": 50, "currency": "EUR", "period": "year"})
+                        salary_expectation=WANTED)
     assert app.invoke({"posting": POSTING, "profile": "profile"})["salary_ok"] is False
 
 
@@ -126,9 +155,12 @@ def test_recorded_analyses_flow_through_the_graph_for_every_fixture_posting():
         return result
 
     app = build_graph(replay, lambda job, profile, facts_: fit(60 + len(job["description"]) % 40),
-                      lambda *args: "Dear team")
+                      lambda *args: "Dear team", salary_expectation={"EUR": {"year": 50000}, "USD": {"year": 1}})
     rows = run_all(app, postings, load_profile())
     assert len(rows) == len(postings) == 23
     assert {row["id"] for row in rows} == {posting["id"] for posting in postings}
     assert [row for row in rows if row["error"]] == []
     assert {row["route"] for row in rows} == {"draft", "below threshold"}
+    # Only 2 recorded postings state a salary: 10343 is EUR 27785-43450 per year (below 50000), and
+    # 50295 is USD with no period, which cannot be compared and stays unknown.
+    assert {row["id"]: row["salary_ok"] for row in rows if row["salary_ok"] is not None} == {10343: False}
