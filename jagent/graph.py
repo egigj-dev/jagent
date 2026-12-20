@@ -112,7 +112,7 @@ def analyze_job(job, profile, settings):
 
 def chat_model(settings):
     return ChatOpenAI(model=settings["LLM_MODEL"], base_url=settings["LLM_BASE_URL"],
-                      api_key=settings["LLM_API_KEY"], timeout=120)
+                      api_key=settings["LLM_API_KEY"], timeout=120, temperature=0)
 
 
 def fit_and_draft(llm):

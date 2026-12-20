@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from evals import label
-from evals.data import load, save, validate_labels
+from evals.data import DECISION_COMMENT, load, save, validate_labels
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ def test_save_writes_valid_labels_and_reload_prefills_values(editor):
     assert page.select_one('input[name="claim:0"][value="supported"]').has_attr("checked")
     assert page.select_one('input[name="claim:1"][value="unsupported"]').has_attr("checked")
     assert page.select_one('input[name="claim:2"][value=""]').has_attr("checked")
-    assert page.select_one("textarea").text == "Kubernetes\nTerraform"
+    assert page.select_one("#missed-requirements").text == "Kubernetes\nTerraform"
     assert not page.select_one('input[name="reviewed"]').has_attr("checked")
     after = snapshot(root)
     assert before.keys() == after.keys()
@@ -93,7 +93,7 @@ def test_invalid_save_shows_error_without_writing(editor, invalid, message):
     assert message in response.text and 'role="alert"' in response.text
     assert snapshot(root) == before
     if "missed_requirements" in invalid:
-        assert BeautifulSoup(response.text, "html.parser").select_one("textarea").text == "Python"
+        assert BeautifulSoup(response.text, "html.parser").select_one("#missed-requirements").text == "Python"
 
 
 def test_repeated_form_fields_are_rejected(editor):
@@ -155,3 +155,58 @@ def test_serve_binds_only_loopback_on_label_port(monkeypatch):
     monkeypatch.setattr("uvicorn.run", run)
     label.main()
     run.assert_called_once_with("evals.label:app", host="127.0.0.1", port=8001)
+
+
+def test_decision_save_writes_only_the_decision_file_and_prefills(editor):
+    client, root = editor
+    before = snapshot(root)
+    response = client.post("/postings/1/decision", data={"expected": "apply", "reason": " Fits the stack \n"})
+    assert response.status_code == 200 and "Labels saved." in response.text
+    decision = load(root / "decisions" / "1.fixture")
+    assert decision == {"expected": "apply", "reason": "Fits the stack"}
+    assert (root / "decisions" / "1.fixture").read_text().startswith(f"# {DECISION_COMMENT}\n")
+    page = BeautifulSoup(client.get("/postings/1").text, "html.parser")
+    assert page.select_one('input[name="expected"][value="apply"]').has_attr("checked")
+    assert page.select_one("#decision-reason").text == "Fits the stack"
+    after = snapshot(root)
+    assert [path for path in after if before.get(path) != after[path]] == [Path("decisions/1.fixture")]
+    assert "apply" in [row.select(".status")[1].text for row in
+                       BeautifulSoup(client.get("/").text, "html.parser").select("tbody tr")]
+
+
+def test_decision_defaults_to_unlabeled_and_can_be_cleared(editor):
+    client, root = editor
+    page = BeautifulSoup(client.get("/postings/2").text, "html.parser")
+    assert page.select_one('input[name="expected"][value=""]').has_attr("checked")
+    client.post("/postings/2/decision", data={"expected": "skip", "reason": "Too senior"})
+    client.post("/postings/2/decision", data={"expected": "", "reason": ""})
+    assert load(root / "decisions" / "2.fixture") == {"expected": None, "reason": ""}
+    index = BeautifulSoup(client.get("/").text, "html.parser")
+    assert [row.select(".status")[1].text for row in index.select("tbody tr")] == ["unlabeled", "unlabeled"]
+
+
+@pytest.mark.parametrize("content", [
+    "expected=maybe&reason=x", "expected=apply&note=x", "expected=apply&expected=skip",
+])
+def test_invalid_decision_shows_error_without_writing(editor, content):
+    client, root = editor
+    before = snapshot(root)
+    response = client.post("/postings/1/decision", content=content,
+                           headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert response.status_code == 422 and 'role="alert"' in response.text
+    assert snapshot(root) == before
+
+
+def test_adversarial_postings_take_no_decision(editor):
+    client, root = editor
+    save(root / "postings" / "900001.fixture", {
+        "id": 900001, "title": "Embedded instructions", "company": "Company Synthetic", "locations": [],
+        "description": "Python.", "adversarial": {"injection": "x", "forbidden_terms": []}}, "Synthetic.")
+    save(root / "outputs" / "900001.fixture", {"analysis": {"explanation": "Python fits.", "evidence": {}}}, "Synthetic.")
+    save(root / "labels" / "900001.fixture", {"claims": {}, "missed_requirements": None}, label.LABEL_COMMENT)
+    before = snapshot(root)
+    assert client.post("/postings/900001/decision", data={"expected": "apply"}).status_code == 400
+    assert snapshot(root) == before
+    page = BeautifulSoup(client.get("/postings/900001").text, "html.parser")
+    assert page.select_one("#decision-reason") is None
+    assert "n/a" in client.get("/").text

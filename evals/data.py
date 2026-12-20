@@ -32,6 +32,23 @@ def validate_labels(labels, claim_count):
         raise ValueError("Missed requirements must be null or a list of strings.")
 
 
+DECISION_COMMENT = "Human apply/skip decision for the synthetic profile; null expected means unlabeled."
+
+
+def validate_decision(decision):
+    if not isinstance(decision, dict) or set(decision) != {"expected", "reason"}:
+        raise ValueError("Decisions must contain expected and reason.")
+    if decision["expected"] not in ("apply", "skip", None):
+        raise ValueError("Expected must be apply, skip or null.")
+    if not isinstance(decision["reason"], str):
+        raise ValueError("Reason must be text.")
+
+
+def load_decision(root, posting_id):
+    path = root / "decisions" / f"{posting_id}.fixture"
+    return load(path) if path.exists() else {"expected": None, "reason": ""}
+
+
 def job_text(posting):
     description = BeautifulSoup(posting.get("description") or "", "html.parser").get_text("\n", strip=True)
     return "\n\n".join([posting["title"], posting["company"],
