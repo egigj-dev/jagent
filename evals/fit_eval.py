@@ -12,7 +12,7 @@ from evals.data import ROOT, load, load_decision
 from evals.record_fit import load_profile, prompt_version, real_postings, versions
 from jagent.graph import APPLY_THRESHOLD
 
-SWEEP = (50, 60, 70, 80, 90)
+SWEEP = tuple(range(10, 100, 10))   # thresholds to report; scores can sit well below the default
 MIN_PER_CLASS = 3   # a baseline needs at least this many apply and this many skip labels
 SUMMARY = Path(__file__).with_name("fit_summary.json")
 LIMITATION = ("Every frozen posting was already in the top 3% of embedding matches, so this measures "

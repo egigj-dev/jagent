@@ -58,7 +58,7 @@ def test_report_shows_counts_sweep_wrong_postings_and_the_limitation(root):
     assert "| **Expected apply** | 2 (TP) | 1 (FN) |" in text and "| **Expected skip** | 1 (FP) | 2 (TN) |" in text
     assert "Accuracy 67% · precision 67% · recall 67%" in text
     assert "| 2 | apply | 60 | skip | wrong | because 2 |" in text
-    assert "| 90 |" in text and "Limitation:" in text and "900001" not in text and "| 7 |" not in text
+    assert "\n| 10 |" in text and "| 90 |" in text and "Limitation:" in text and "900001" not in text and "| 7 |" not in text
     assert "Labels: 3 apply, 3 skip. A scorer that always said skip would score 50%" in text
 
 
