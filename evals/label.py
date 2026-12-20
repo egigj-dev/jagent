@@ -151,8 +151,10 @@ async def save_decision(request: Request, posting_id: int):
 
 
 def main():
+    import os
     import uvicorn
-    uvicorn.run("evals.label:app", host="127.0.0.1", port=8001)
+    # LABEL_PORT: optional override of the default port 8001 (e.g. when another service holds it).
+    uvicorn.run("evals.label:app", host="127.0.0.1", port=int(os.environ.get("LABEL_PORT", 8001)))
 
 
 if __name__ == "__main__":

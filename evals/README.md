@@ -32,7 +32,8 @@ Label fixtures in a separate local page:
 uv run python -m evals.label
 ```
 
-Open http://127.0.0.1:8001. The index shows review progress. Each posting
+Open http://127.0.0.1:8001 (if that port is taken, run with `LABEL_PORT=8011`
+and open that port instead). The index shows review progress. Each posting
 shows highlighted job and synthetic profile text, numbered claims, and their
 source sentences. Save keeps the current posting; Save and next advances in
 posting ID order. Missed requirements use one line each. Check "Reviewed,
