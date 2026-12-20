@@ -30,9 +30,11 @@ def run_all(app, postings, profile, pause=0):
         row = {"id": posting["id"], "title": posting["title"], "score": None,
                "route": None, "salary_ok": None, "error": None}
         try:
-            state = app.invoke({"posting": analysis.job_input(posting), "profile": profile})
+            # One thread per posting; this runner never resumes, so drafts stay paused for approval.
+            state = app.invoke({"posting": analysis.job_input(posting), "profile": profile},
+                               {"configurable": {"thread_id": str(posting["id"])}})
             row.update(score=state["fit"]["score"], salary_ok=state["salary_ok"],
-                       route="draft" if "draft" in state else "below threshold")
+                       route="awaiting approval" if "__interrupt__" in state else "below threshold")
         except Exception as error:
             # Provider exceptions may contain secrets, so record only the error type.
             row["error"] = analysis.error_type(error)
@@ -58,7 +60,7 @@ def main():
         print(f"{row['id']:>7}  score={row['score']}  route={row['route']}  "
               f"salary_ok={row['salary_ok']}  error={row['error']}  {row['title'][:40]}")
     failed = sum(bool(row["error"]) for row in rows)
-    print(f"Processed={len(rows) - failed} failed={failed} drafts={sum(row['route'] == 'draft' for row in rows)}")
+    print(f"Processed={len(rows) - failed} failed={failed} awaiting_approval={sum(row['route'] == 'awaiting approval' for row in rows)}")
     return int(failed > 0)
 
 

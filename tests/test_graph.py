@@ -6,17 +6,19 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
-from langgraph.types import RetryPolicy
+from langgraph.types import Command, RetryPolicy
 from pydantic import ValidationError
 
 from evals.data import ROOT, load
 from evals.run_graph import load_postings, load_profile, run_all
 from jagent import analysis, graph
 from jagent.graph import (
-    APPLY_THRESHOLD, FitScore, build_graph, fit_and_draft, parse_salary_expectation, salary_ok,
+    APPLY_THRESHOLD, APPROVED, FitScore, build_graph, fit_and_draft, parse_salary_expectation, salary_ok,
 )
 
 POSTING = {"title": "Engineer", "company": "Acme", "locations": ["Remote"], "description": "Python and SQL."}
+START_STATE = {"posting": POSTING, "profile": "profile"}
+THREAD = {"configurable": {"thread_id": "t"}}   # each test builds its own graph, so one id is enough
 
 
 def facts(**changes):
@@ -79,17 +81,90 @@ def test_salary_expectation_config():
 @pytest.mark.parametrize("score,drafted", [(APPLY_THRESHOLD - 1, False), (APPLY_THRESHOLD, True)])
 def test_threshold_decides_whether_a_draft_is_written(score, drafted):
     app, draft_fn = make_graph(score)
-    state = app.invoke({"posting": POSTING, "profile": "profile"})
+    state = app.invoke(START_STATE, THREAD)
     assert state["fit"]["score"] == score
     assert ("draft" in state) is drafted
     assert draft_fn.called is drafted
 
 
+
+def test_a_draft_pauses_for_approval_before_anything_is_sent():
+    send = Mock()
+    app, _ = make_graph(90, send_fn=send)
+    state = app.invoke(START_STATE, THREAD)
+    [pause] = state["__interrupt__"]
+    assert pause.value == {"title": "Engineer", "company": "Acme", "score": 90, "draft": "Dear team"}
+    assert app.get_state(THREAD).next == ("approve",)
+    assert "approved" not in state and not send.called
+
+
+def test_only_an_explicit_approval_sends_and_only_once():
+    send = Mock()
+    app, _ = make_graph(90, send_fn=send)
+    app.invoke(START_STATE, THREAD)
+    assert app.invoke(Command(resume=APPROVED), THREAD)["approved"] is True
+    send.assert_called_once_with(POSTING, "Dear team")
+    app.invoke(Command(resume=APPROVED), THREAD)   # resuming a finished run does not send again
+    assert send.call_count == 1
+
+
+@pytest.mark.parametrize("decision", ["rejected", "Approved", " approved", "yes", True, 1,
+                                      {"approved": True}, ["approved"]])
+def test_anything_but_the_exact_approval_rejects(decision):
+    send = Mock()
+    app, _ = make_graph(90, send_fn=send)
+    app.invoke(START_STATE, THREAD)
+    assert app.invoke(Command(resume=decision), THREAD)["approved"] is False
+    assert not send.called
+
+
+def test_an_empty_resume_never_approves():
+    # LangGraph 1.3.5 raises on resume=None; whether it raises or returns, nothing may be approved or sent.
+    send = Mock()
+    app, _ = make_graph(90, send_fn=send)
+    app.invoke(START_STATE, THREAD)
+    try:
+        state = app.invoke(Command(resume=None), THREAD)
+    except Exception:
+        state = {}
+    assert state.get("approved") is not True and not send.called
+
+
+def test_an_approval_sent_with_the_input_does_not_skip_the_pause():
+    send = Mock()
+    app, _ = make_graph(90, send_fn=send)
+    state = app.invoke(Command(resume=APPROVED, update=START_STATE), THREAD)   # nothing is paused yet
+    assert "__interrupt__" in state and app.get_state(THREAD).next == ("approve",)
+    assert not send.called
+
+
+def test_below_the_threshold_nothing_is_drafted_or_sent():
+    send = Mock()
+    app, draft_fn = make_graph(APPLY_THRESHOLD - 1, send_fn=send)
+    state = app.invoke(START_STATE, THREAD)
+    assert "__interrupt__" not in state and app.get_state(THREAD).next == ()
+    assert not draft_fn.called and not send.called
+
+
+def test_every_draft_passes_through_approval_which_is_never_retried():
+    app, _ = make_graph()
+    edges = {(edge.source, edge.target) for edge in app.get_graph().edges}
+    assert {target for source, target in edges if source == "draft"} == {"approve"}
+    assert {source for source, target in edges if target == "approve"} == {"draft"}
+    assert {target for source, target in edges if source == "approve"} == {"__end__"}
+    assert app.builder.nodes["approve"].retry_policy is None
+
+
+def test_runs_need_a_thread_so_a_paused_run_can_be_found_again():
+    app, _ = make_graph()
+    with pytest.raises(ValueError, match="thread_id"):
+        app.invoke(START_STATE)
+
 def test_salary_rule_runs_without_the_llm():
     salary = {"min": 40, "max": 49, "currency": "EUR", "period": "year"}
     app, _ = make_graph(analyze_fn=Mock(return_value=facts(salary=salary, evidence={"seniority": "mid", "required_languages": "English", "salary": "40-49"})),
                         salary_expectation=WANTED)
-    assert app.invoke({"posting": POSTING, "profile": "profile"})["salary_ok"] is False
+    assert app.invoke(START_STATE, THREAD)["salary_ok"] is False
 
 
 @pytest.mark.parametrize("values", [
@@ -106,12 +181,12 @@ def test_transient_failure_is_retried_once(monkeypatch):
                                                     retry_on=graph.RETRY.retry_on))
     flaky = Mock(side_effect=[httpx.ConnectError("down"), facts()])
     app, _ = make_graph(analyze_fn=flaky)
-    assert app.invoke({"posting": POSTING, "profile": "profile"})["fit"]["score"] == 90
+    assert app.invoke(START_STATE, THREAD)["fit"]["score"] == 90
     assert flaky.call_count == 2
     always_down = Mock(side_effect=httpx.ConnectError("down"))
     app, _ = make_graph(analyze_fn=always_down)
     with pytest.raises(httpx.ConnectError):
-        app.invoke({"posting": POSTING, "profile": "profile"})
+        app.invoke(START_STATE, THREAD)
     assert always_down.call_count == 2
 
 
@@ -160,7 +235,7 @@ def test_recorded_analyses_flow_through_the_graph_for_every_fixture_posting():
     assert len(rows) == len(postings) == 23
     assert {row["id"] for row in rows} == {posting["id"] for posting in postings}
     assert [row for row in rows if row["error"]] == []
-    assert {row["route"] for row in rows} == {"draft", "below threshold"}
+    assert {row["route"] for row in rows} == {"awaiting approval", "below threshold"}
     # Only 2 recorded postings state a salary: 10343 is EUR 27785-43450 per year (below 50000), and
     # 50295 is USD with no period, which cannot be compared and stays unknown.
     assert {row["id"]: row["salary_ok"] for row in rows if row["salary_ok"] is not None} == {10343: False}
