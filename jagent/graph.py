@@ -14,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, TypeAdapter, V
 from jagent import analysis
 from jagent.analysis import EvidenceError
 
+FIT_METHOD = "function_calling"   # OpenAI-compatible providers differ on json_schema, so this is explicit
+TEMPERATURE = 0                   # deterministic scoring keeps evaluations comparable
+
 # Starting point only; the labelled evaluation set should replace it with a measured value.
 APPLY_THRESHOLD = 70
 RETRY = RetryPolicy(max_attempts=2, initial_interval=1.0,
@@ -112,17 +115,20 @@ def analyze_job(job, profile, settings):
 
 def chat_model(settings):
     return ChatOpenAI(model=settings["LLM_MODEL"], base_url=settings["LLM_BASE_URL"],
-                      api_key=settings["LLM_API_KEY"], timeout=120, temperature=0)
+                      api_key=settings["LLM_API_KEY"], timeout=120, temperature=TEMPERATURE)
+
+
+def fit_messages(job, profile, facts):
+    return [("system", FIT_SYSTEM), ("user", json.dumps(
+        {"posting": job, "profile": profile, "verified_facts": facts}))]
 
 
 def fit_and_draft(llm):
     # llm is any chat model; the draft step only calls invoke, so it holds no tools.
-    # function_calling is set explicitly because OpenAI-compatible providers differ on json_schema.
-    scorer = llm.with_structured_output(FitScore, method="function_calling")
+    scorer = llm.with_structured_output(FitScore, method=FIT_METHOD)
 
     def fit_fn(job, profile, facts):
-        return scorer.invoke([("system", FIT_SYSTEM), ("user", json.dumps(
-            {"posting": job, "profile": profile, "verified_facts": facts}))])
+        return scorer.invoke(fit_messages(job, profile, facts))
 
     def draft_fn(job, profile, fit):
         return llm.invoke([("system", DRAFT_SYSTEM), ("user", json.dumps(

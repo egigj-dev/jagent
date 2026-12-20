@@ -62,6 +62,19 @@ def test_report_shows_counts_sweep_wrong_postings_and_the_limitation(root):
     assert "Labels: 3 apply, 3 skip. A scorer that always said skip would score 50%" in text
 
 
+def test_prompt_version_tracks_everything_that_shapes_the_answer(monkeypatch):
+    base = record_fit.prompt_version()
+    assert record_fit.prompt_version() == base                              # deterministic
+    for name, value in (("FIT_SYSTEM", "Another prompt."), ("FIT_METHOD", "json_schema"), ("TEMPERATURE", 1)):
+        with monkeypatch.context() as patch:
+            patch.setattr(graph, name, value)
+            assert record_fit.prompt_version() != base, name
+    with monkeypatch.context() as patch:                                    # e.g. dropping the verified facts
+        patch.setattr(graph, "fit_messages", lambda job, profile, facts: [("system", graph.FIT_SYSTEM),
+                                                                          ("user", json.dumps({"posting": job}))])
+        assert record_fit.prompt_version() != base
+
+
 def test_missing_failed_and_stale_recordings_are_reported(root, monkeypatch):
     assert len(fit_eval.problems(fit_eval.load_cases(root))) == 6        # nothing recorded yet
     recorded(root)

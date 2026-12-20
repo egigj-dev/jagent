@@ -197,9 +197,11 @@ checkout your timer uses, with `DATABASE_URL` and `LLM_*` in that clone's `.env`
 4. `uv run python -m evals.fit_eval evals/private --set-baseline`, then
    `uv run python -m evals.fit_eval evals/private --publish`.
 
-Optionally review or change decisions first with
-`uv run python -m evals.label evals/private`. Re-exporting never overwrites a
-decision file, so your edits survive; delete `evals/private/` to start fresh.
+The database is the single source of truth. To change a label, change the review in
+the dashboard and export again: every export rewrites each decision from its
+review, and deletes the files of postings that are no longer exported, such as a
+review you changed to `later`. Recordings of the other postings are kept, so
+re-recording stays cheap. An export with nothing exportable changes nothing.
 
 `--publish` writes `evals/fit_summary.json`: counts, accuracy, precision, recall,
 the always-majority accuracy, the threshold, the model and the prompt version.
