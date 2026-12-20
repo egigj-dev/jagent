@@ -3,13 +3,13 @@
 # APPLY_THRESHOLD is the lowest fit score that earns a draft; RETRY re-runs a node after a transient failure;
 # analyze_fn, fit_fn and draft_fn are injected callables, so tests need no LLM or network.
 import json
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 import httpx
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import RetryPolicy
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, TypeAdapter, ValidationError
 
 from jagent import analysis
 from jagent.analysis import EvidenceError
@@ -35,6 +35,12 @@ DRAFT_SYSTEM = (
 )
 
 
+# filters.json "salary_expectation": {currency: {period: amount}}, e.g. {"EUR": {"year": 60000}}.
+# Each currency and period has its own amount, so nothing is ever converted.
+SalaryExpectation = TypeAdapter(dict[Literal["ALL", "EUR", "USD", "TRY"],
+                                     dict[Literal["year", "month"], PositiveFloat | None]])
+
+
 class FitScore(BaseModel):
     model_config = ConfigDict(extra="forbid")
     score: int = Field(ge=0, le=100)
@@ -51,15 +57,20 @@ class State(TypedDict, total=False):
     draft: str          # cover letter; present only when fit.score reached the threshold
 
 
+def parse_salary_expectation(filters):
+    # filters: the parsed filters.json; raises ValueError on an unknown currency or period, or a bad amount.
+    value = filters.get("salary_expectation")
+    return None if value is None else SalaryExpectation.validate_python(value)
+
+
 def salary_ok(salary, expectation):
-    # salary: Analysis.salary as a dict or None; expectation: {"min", "currency", "period"} or None.
-    # Currencies or periods that differ are not converted; they are reported as unknown.
+    # salary: Analysis.salary as a dict or None; expectation: parse_salary_expectation output or None.
+    # None means unknown: no expectation, no stated salary, or no amount for that currency and period.
     if not salary or not expectation:
         return None
-    if (salary["currency"], salary["period"]) != (expectation["currency"], expectation["period"]):
-        return None
+    wanted = expectation.get((salary["currency"] or "").upper(), {}).get(salary["period"])
     top = salary["max"] if salary["max"] is not None else salary["min"]
-    return None if top is None else top >= expectation["min"]
+    return None if wanted is None or top is None else top >= wanted
 
 
 def build_graph(analyze_fn, fit_fn, draft_fn, salary_expectation=None, threshold=APPLY_THRESHOLD):

@@ -1,11 +1,16 @@
 # Run the posting graph over the frozen eval postings; rows holds one outcome per posting.
 # Usage: uv run python -m evals.run_graph   (needs LLM_BASE_URL, LLM_API_KEY and LLM_MODEL, like jagent analyze)
+import json
+from pathlib import Path
 import time
 
 from jagent import analysis
-from jagent.graph import analyze_job, build_graph, chat_model, fit_and_draft
+from jagent.graph import analyze_job, build_graph, chat_model, fit_and_draft, parse_salary_expectation
 
 from evals.data import ROOT, load
+
+
+FILTERS_PATH = Path(__file__).resolve().parent.parent / "filters.json"
 
 
 def load_postings(root=ROOT):
@@ -38,11 +43,16 @@ def run_all(app, postings, profile, pause=0):
 def main():
     try:
         settings = analysis.llm_settings()
+        expectation = (parse_salary_expectation(json.loads(FILTERS_PATH.read_text()))
+                       if FILTERS_PATH.exists() else None)
     except ValueError as error:
         print(str(error))
         return 1
+    if expectation is None:
+        print("No salary_expectation in filters.json; salary_ok will be None.")
     fit_fn, draft_fn = fit_and_draft(chat_model(settings))
-    app = build_graph(lambda job, profile: analyze_job(job, profile, settings), fit_fn, draft_fn)
+    app = build_graph(lambda job, profile: analyze_job(job, profile, settings), fit_fn, draft_fn,
+                      salary_expectation=expectation)
     rows = run_all(app, load_postings(), load_profile(), analysis.REQUEST_PAUSE_SECONDS)
     for row in rows:
         print(f"{row['id']:>7}  score={row['score']}  route={row['route']}  "
