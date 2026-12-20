@@ -1,0 +1,51 @@
+# Run the posting graph over the frozen eval postings; rows holds one outcome per posting.
+# Usage: uv run python -m evals.run_graph   (needs LLM_BASE_URL, LLM_API_KEY and LLM_MODEL, like jagent analyze)
+from jagent import analysis
+from jagent.graph import analyze_job, build_graph, chat_model, fit_and_draft
+
+from evals.data import ROOT, load
+
+
+def load_postings(root=ROOT):
+    return [load(path) for path in sorted((root / "postings").glob("*.fixture"))]
+
+
+def load_profile(root=ROOT):
+    return (root / "profile.md").read_text().split("\n", 1)[1]
+
+
+def run_all(app, postings, profile):
+    rows = []
+    for posting in postings:
+        row = {"id": posting["id"], "title": posting["title"], "score": None,
+               "route": None, "salary_ok": None, "error": None}
+        try:
+            state = app.invoke({"posting": analysis.job_input(posting), "profile": profile})
+            row.update(score=state["fit"]["score"], salary_ok=state["salary_ok"],
+                       route="draft" if "draft" in state else "below threshold")
+        except Exception as error:
+            # Provider exceptions may contain secrets, so record only the error type.
+            row["error"] = analysis.error_type(error)
+        rows.append(row)
+    return rows
+
+
+def main():
+    try:
+        settings = analysis.llm_settings()
+    except ValueError as error:
+        print(str(error))
+        return 1
+    fit_fn, draft_fn = fit_and_draft(chat_model(settings))
+    app = build_graph(lambda job, profile: analyze_job(job, profile, settings), fit_fn, draft_fn)
+    rows = run_all(app, load_postings(), load_profile())
+    for row in rows:
+        print(f"{row['id']:>7}  score={row['score']}  route={row['route']}  "
+              f"salary_ok={row['salary_ok']}  error={row['error']}  {row['title'][:40]}")
+    failed = sum(bool(row["error"]) for row in rows)
+    print(f"Processed={len(rows) - failed} failed={failed} drafts={sum(row['route'] == 'draft' for row in rows)}")
+    return int(failed > 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
