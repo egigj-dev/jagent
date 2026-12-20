@@ -129,7 +129,7 @@ def test_read_pages_highlight_skills_and_escape_text_without_writes(editor):
     assert response.status_code == 200
     page = BeautifulSoup(response.text, "html.parser")
     assert page.select_one("#job-heading").text == "Job text"
-    assert page.select_one("#profile-heading").text == "Synthetic profile"
+    assert page.select_one("#profile-heading").text == "Profile"
     assert page.select_one("#claim-0 legend").text == "0 · strength · Python"
     assert page.select_one("#claim-0 .sentence").text == "Python fits."
     assert {mark.text for mark in page.select(".sources mark")} >= {"Python", "SQL", "Docker"}
@@ -153,8 +153,25 @@ def test_highlights_use_aliases_word_boundaries_and_escaped_markup():
 def test_serve_binds_only_loopback_on_label_port(monkeypatch):
     run = Mock()
     monkeypatch.setattr("uvicorn.run", run)
+    monkeypatch.setattr(label, "ROOT", label.ROOT)    # main() reassigns it; the monkeypatch restores it
     label.main()
-    run.assert_called_once_with("evals.label:app", host="127.0.0.1", port=8001)
+    run.assert_called_once_with(label.app, host="127.0.0.1", port=8001)
+
+
+def test_label_root_argument_selects_the_data_directory(monkeypatch, tmp_path):
+    monkeypatch.setattr("uvicorn.run", Mock())
+    monkeypatch.setattr(label, "ROOT", label.ROOT)
+    label.main([str(tmp_path)])
+    assert label.ROOT == tmp_path.resolve()
+
+
+def test_root_without_claim_labels_opens_and_saves_a_decision(editor):
+    client, root = editor
+    for path in (root / "labels").glob("*.fixture"):
+        path.unlink()
+    assert client.get("/postings/1").status_code == 200 and client.get("/").status_code == 200
+    assert client.post("/postings/1/decision", data={"expected": "skip", "reason": "Too senior"}).status_code == 200
+    assert load(root / "decisions" / "1.fixture")["expected"] == "skip"
 
 
 def test_decision_save_writes_only_the_decision_file_and_prefills(editor):

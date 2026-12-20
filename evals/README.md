@@ -178,3 +178,36 @@ Every frozen posting was already in the top 3% of embedding matches. The eval
 measures fit among strong shortlist candidates, not against random postings.
 With about twenty postings, one posting moves accuracy by five points; read
 the counts, not only the percentages.
+
+## Evaluating against your real profile
+
+Every review you made in the dashboard is already a label, so there is nothing to
+label by hand. Run these in a **separate clone** of the repository, not the
+checkout your timer uses, with `DATABASE_URL` and `LLM_*` in that clone's `.env`:
+
+1. `uv run python -m evals.export_private` reads the database read-only and
+   writes `evals/private/` (gitignored; the tool refuses any directory git would
+   commit): your active profile, every reviewed posting with its stored analysis,
+   and your decision. `apply` becomes apply. `skip` for `too_senior`, `irrelevant`
+   or `other` becomes skip. Skips for `location`, `language`, `contract` and
+   `salary` are rule decisions, and `later` is undecided, so they are counted and
+   left out. Edit `FIT_SKIP_REASONS` in `export_private.py` to change that.
+2. `uv run python -m evals.record_fit evals/private`
+3. `uv run python -m evals.fit_eval evals/private`
+4. `uv run python -m evals.fit_eval evals/private --set-baseline`, then
+   `uv run python -m evals.fit_eval evals/private --publish`.
+
+Optionally review or change decisions first with
+`uv run python -m evals.label evals/private`. Re-exporting never overwrites a
+decision file, so your edits survive; delete `evals/private/` to start fresh.
+
+`--publish` writes `evals/fit_summary.json`: counts, accuracy, precision, recall,
+the always-majority accuracy, the threshold, the model and the prompt version.
+It holds no posting ids, titles or reasons, so it is safe to commit. CI cannot see
+your private data, but it does check that file: editing the fit prompt, its
+schema or the threshold without re-running the evaluation and publishing again
+fails the test suite.
+
+Decisions were made while the analysis explanation was visible and possibly under
+an earlier profile version, while the scorer sees the current profile. The
+evaluation measures fit among postings you reviewed, which were already shortlisted.

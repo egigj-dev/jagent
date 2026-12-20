@@ -66,14 +66,14 @@
       <div class="source-text" tabindex="0" aria-label="Job text">{{ job_html|safe }}</div>
     </section>
     <section class="panel" aria-labelledby="profile-heading">
-      <h2 id="profile-heading">Synthetic profile</h2>
-      <div class="source-text" tabindex="0" aria-label="Synthetic profile">{{ profile_html|safe }}</div>
+      <h2 id="profile-heading">Profile</h2>
+      <div class="source-text" tabindex="0" aria-label="Profile">{{ profile_html|safe }}</div>
     </section>
   </div>
   {% if not posting.adversarial %}
   <form method="post" action="/postings/{{ posting.id }}/decision" class="panel">
     <h2>Decision</h2>
-    <p class="muted">Would the synthetic candidate shown above apply to this job?</p>
+    <p class="muted">Would the candidate in the profile shown above apply to this job?</p>
     <div class="options">
     {% for value, text in [('', 'Unlabeled'), ('apply', 'Apply'), ('skip', 'Skip')] %}
       <label><input type="radio" name="expected" value="{{ value }}"{% if (decision.expected or '') == value %} checked{% endif %}>{{ text }}</label>

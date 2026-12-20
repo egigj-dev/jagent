@@ -57,7 +57,9 @@ def posting_context(posting_id):
     jobs, profiles = job_excerpts(text), profile_excerpts(profile)
     drafts, _ = convert(output, jobs, profiles)
     origins = claim_origins(output, jobs, profiles)
-    labels = load(ROOT / "labels" / path.name)
+    labels_path = ROOT / "labels" / path.name
+    # A private root has decisions only, so a missing claim-label file means unlabeled.
+    labels = load(labels_path) if labels_path.exists() else {"claims": {}, "missed_requirements": None}
     validate_labels(labels, len(drafts))
     claims = [{"kind": draft.kind, "skill": draft.skill, "sentence": origins[(draft.kind, draft.skill)]}
               for draft in drafts]
@@ -150,10 +152,18 @@ async def save_decision(request: Request, posting_id: int):
     return RedirectResponse(f"/postings/{posting_id}?saved=1", status_code=303)
 
 
-def main():
+def main(argv=()):
+    global ROOT
+    import argparse
+
     import uvicorn
-    uvicorn.run("evals.label:app", host="127.0.0.1", port=8001)
+    parser = argparse.ArgumentParser(prog="label")
+    parser.add_argument("root", nargs="?", type=Path, default=ROOT)
+    ROOT = parser.parse_args(argv).root.resolve()
+    # Pass the app object: an import string would load a second copy of this module without the chosen ROOT.
+    uvicorn.run(app, host="127.0.0.1", port=8001)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1:])
