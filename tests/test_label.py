@@ -153,8 +153,17 @@ def test_highlights_use_aliases_word_boundaries_and_escaped_markup():
 def test_serve_binds_only_loopback_on_label_port(monkeypatch):
     run = Mock()
     monkeypatch.setattr("uvicorn.run", run)
+    monkeypatch.delenv("LABEL_PORT", raising=False)
     label.main()
     run.assert_called_once_with("evals.label:app", host="127.0.0.1", port=8001)
+
+
+def test_label_port_can_be_overridden_but_stays_on_loopback(monkeypatch):
+    run = Mock()
+    monkeypatch.setattr("uvicorn.run", run)
+    monkeypatch.setenv("LABEL_PORT", "8011")
+    label.main()
+    run.assert_called_once_with("evals.label:app", host="127.0.0.1", port=8011)
 
 
 def test_decision_save_writes_only_the_decision_file_and_prefills(editor):
