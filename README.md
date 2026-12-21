@@ -10,10 +10,6 @@ can be sent.
 
 Built with Python, PostgreSQL, pgvector, LangGraph and MCP.
 
-## Screenshot
-
-TODO: Add an anonymized dashboard screenshot.
-
 ## Problem
 
 The same jobs appear across multiple boards. Finding relevant roles and tracking
@@ -65,7 +61,14 @@ approves every draft. [Decisions and alternatives](docs/decisions.md).
 
 ## Results
 
-TODO: Add shortlist relevance, time saved, API costs and application outcomes.
+- The pipeline runs daily on a small VPS under a systemd timer.
+- About 520 tests run in CI, including the approval rules, which are checked by
+  deliberately breaking them and confirming the tests fail.
+- Prompt injection: none of the eight recorded attacks raised a fit score by more
+  than 5 points, and none can skip human approval.
+- Fit accuracy is not measured yet. A first labelling round showed that most
+  skips were location decisions, so location is being moved into the rules before
+  the model is evaluated on fit alone.
 
 ## Setup
 
@@ -102,4 +105,7 @@ are sent to the configured API providers. The dashboard is intended for local ac
 
 ## Roadmap
 
-TODO: Measure relevance and costs, add a dashboard screenshot, and review source coverage.
+- Filter postings by work location with a rule instead of the model.
+- Collect apply/skip feedback from the dashboard and publish a fit-accuracy baseline.
+- Run the agent graph in the daily pipeline.
+- Deploy to AWS with SAM and track model cost and latency.
