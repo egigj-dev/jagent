@@ -3,7 +3,8 @@
 
 Simplified PlantUML versions: [Components](components.puml),
 [Database entities](database-entities.puml), [Daily run](daily-run.puml),
-and [Posting lifecycle](posting-lifecycle.puml).
+and [Posting lifecycle](posting-lifecycle.puml). The per-posting agent graph and the MCP server are
+described in [Agent graph and MCP server](#agent-graph-and-mcp-server).
 
 Built from [schema.sql](../schema.sql), the [CLI](../jagent/cli.py),
 [runner](../jagent/runner.py), source adapters, matching, analysis, dashboard,
@@ -292,3 +293,31 @@ Filters reject excluded terms, then accept remote postings without locations or 
 Ranking uses the recent 30-day scored cohort for percentiles; failed embedding/analysis work can retry on later runs, and existing vectors/results are reused by model.
 Reviews require no analysis; apply moves to Applied, skip requires a reason and leaves the queue, and later stays queued subject to dashboard view filters (seniority, languages, contract).
 Expiry is evaluated during filtering, not by a background state transition; the dashboard rechecks the same activity predicate on each request. Applied and explicit Saved history remain accessible after inactivity.
+
+## Agent graph and MCP server
+
+```mermaid
+flowchart LR
+    posting["Posting"] --> analyze["analyze · LLM<br/>verbatim evidence"]
+    analyze --> salary["salary · rule<br/>filters.json expectation"]
+    salary --> fit["fit · LLM<br/>FitScore 0-100"]
+    fit -->|score below threshold| stop(["end, no draft"])
+    fit -->|score at or above threshold| draft["draft · LLM<br/>no tools"]
+    draft --> approve{{"approve · person<br/>interrupt()"}}
+    approve -->|"exact 'approved'"| send["send_fn · none wired"]
+    approve -->|anything else| rejected(["end, rejected"])
+    mcp["MCP client"] -->|"score_job over stdio"| server["mcp_server.py<br/>read-only"]
+    server --> analyze
+```
+
+[`jagent/graph.py`](../jagent/graph.py) runs one posting through LangGraph. Rules are plain code and
+judgement is the LLM; the LLM steps are injected, so tests need no model. Every draft pauses in `approve`,
+saved by a checkpointer, until a person resumes it; only an exact `"approved"` approves, and the approve
+node is never retried. No send action is wired, so jagent never applies on its own.
+
+[`jagent/mcp_server.py`](../jagent/mcp_server.py) exposes the analyze and fit steps as one read-only MCP
+tool, `score_job`. It speaks stdio only and reports failures as an error type.
+
+The graph is not part of the daily run yet: the timer still runs collection, matching and the single
+analysis step shown above. Evaluation lives in [`evals/`](../evals/README.md); defences and their tests are
+in [SECURITY.md](../SECURITY.md).

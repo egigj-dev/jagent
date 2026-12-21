@@ -1,6 +1,6 @@
-' Database overview; eight entities mirror schema.sql, PK/FK mark keys, and UQ marks composite uniqueness.
+' Database overview; nine entities mirror schema.sql, PK/FK mark keys, and UQ marks composite uniqueness.
 @startuml
-title Database entities (8 tables)
+title Database entities (9 tables)
 hide circle
 skinparam linetype ortho
 
@@ -65,6 +65,14 @@ entity reviews {
   reason : text
   decided_at : timestamptz
 }
+entity pipeline_runs {
+  id : serial <<PK>>
+  --
+  started_at : timestamptz
+  finished_at : timestamptz
+  outcome : text
+  stages : jsonb
+}
 
 profile |o..o{ profile_sections
 profile |o..o{ matches
@@ -73,7 +81,7 @@ postings ||..o| posting_analysis
 postings ||..o| reviews
 
 legend bottom
-  ats_companies and matches have no primary key.
+  ats_companies and matches have no primary key; pipeline_runs stands alone.
   Optional parent ends reflect nullable foreign keys.
   Highest profile.id is active; selected columns shown.
 endlegend

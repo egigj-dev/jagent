@@ -63,3 +63,40 @@ failures should retry without hiding a broad outage.
 **Choice:** Collect bot-protected sources from a home connection and import files.
 **Alternative:** Fetch every source directly from the server.
 **Why:** Some sites block data-center traffic; file imports keep that collection boundary explicit.
+
+## An agent graph beside the pipeline
+
+**Choice:** A per-posting LangGraph (analyze, salary, fit, threshold, draft, approve) next to the daily
+pipeline, with injected LLM steps.
+**Alternative:** Turning the whole daily run into an agent, or calling LLMs directly from the pipeline.
+**Why:** The graph adds judgement where it helps, fit and drafting, while collection and ranking stay
+deterministic. Injected steps keep every node testable without a model.
+
+## Rules for rules, LLM for judgement
+
+**Choice:** Salary, threshold and location are plain code; fit and drafting are the LLM's.
+**Alternative:** Let the LLM weigh salary and location inside its fit score.
+**Why:** Hard rules are cheaper, testable and never drift. Reviews showed most skips were location
+decisions, which belong in `filters.json`, not in the model's score.
+
+## A person approves every draft
+
+**Choice:** `interrupt()` before any outward action; only an exact `"approved"` resume approves, and the
+approve node is never retried.
+**Alternative:** Send automatically above a score threshold.
+**Why:** Postings are untrusted text, so a prompt injection must never reach an action. Failing closed on
+anything but the exact word keeps typos and attacks from approving.
+
+## Recorded evaluations
+
+**Choice:** Commit human labels and recorded model outputs; compute metrics offline and gate CI on them.
+**Alternative:** Call the live model in CI, or judge changes by eye.
+**Why:** Offline replays are free, deterministic and need no secrets in CI. A prompt hash marks
+recordings stale, so a prompt change cannot pass on old outputs.
+
+## A read-only MCP tool over stdio
+
+**Choice:** One MCP tool, `score_job`, that only scores, served over stdio.
+**Alternative:** Expose drafting or applying, or serve MCP over HTTP.
+**Why:** Least privilege: other agents can use the scorer without gaining any action. Stdio opens no
+port; remote clients connect through SSH.

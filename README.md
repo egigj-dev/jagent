@@ -4,9 +4,11 @@
 ## Summary
 
 A personal job-search pipeline that collects postings, ranks them against your
-profile, and explains a shortlist in a local dashboard.
+profile, and explains a shortlist in a local dashboard. A LangGraph agent scores
+fit and drafts cover letters, and a person approves every draft before anything
+can be sent.
 
-Built with Python, PostgreSQL and pgvector.
+Built with Python, PostgreSQL, pgvector, LangGraph and MCP.
 
 ## Screenshot
 
@@ -29,12 +31,37 @@ flowchart LR
     explain --> review["Dashboard · review and track applications"]
 ```
 
-See the [architecture and diagrams](docs/architecture.md).
+Per posting, an agent graph adds judgement on top:
+
+```mermaid
+flowchart LR
+    analyze["analyze · LLM"] --> salary["salary · rule"] --> fit["fit · LLM"]
+    fit -->|"score ≥ threshold"| draft["draft · LLM"] --> approve{{"approve · person"}}
+    fit -->|below| done(["end"])
+```
+
+Rules are plain code and judgement is the LLM. Every draft pauses for human
+approval; only an exact "approved" lets the single outward action run, and none is
+wired, so jagent never applies on its own. See the
+[architecture and diagrams](docs/architecture.md).
 
 ## Key design decisions
 
-Deterministic source parsers, section-based profile matching, and one LLM analysis
-step with evidence validation. [Decisions and alternatives](docs/decisions.md).
+Deterministic source parsers, section-based profile matching, and LLM steps with
+evidence validation. Hard rules (salary, location, threshold) stay in code; a person
+approves every draft. [Decisions and alternatives](docs/decisions.md).
+
+## Evaluation and security
+
+- **Fit evaluation** ([evals/](evals/README.md)): human apply/skip labels and
+  recorded model scores, with a threshold sweep. Once a baseline is committed, CI
+  fails if accuracy drops or the prompt changes without a new recording; it waits
+  on enough fit-only labels.
+- **Prompt injection:** eight attack postings are scored clean and attacked by the
+  real model; CI fails if an attack raises a score by more than 10 points. The
+  largest change recorded was +5.
+- **[SECURITY.md](SECURITY.md)** maps each defence to the OWASP Top 10 for LLM
+  applications, with the test that proves it and the known gaps.
 
 ## Results
 
