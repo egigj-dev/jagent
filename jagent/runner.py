@@ -69,7 +69,7 @@ def save_postings(connection, postings, seen_at, inserted_postings=None):
                         locations = %(locations)s,
                         remote = CASE WHEN %(remote)s::boolean IS NULL THEN remote
                                       ELSE COALESCE(remote, false) OR %(remote)s END,
-                        expires_at = %(expires_at)s,
+                        expires_at = COALESCE(%(expires_at)s, expires_at),
                         last_seen = %(seen_at)s
                     WHERE id = %(id)s
                     """,
@@ -120,6 +120,34 @@ def save_postings(connection, postings, seen_at, inserted_postings=None):
     return new
 
 
+def move_references(connection, duplicate_id, keeper_id):
+    # Rows pointing at a duplicate move to the posting it merges into, so deleting it cannot break a
+    # foreign key. The kept posting's own match and analysis win; of two reviews, the later decision wins.
+    ids = {"duplicate": duplicate_id, "keeper": keeper_id}
+    connection.execute("""
+        UPDATE matches moved SET posting_id = %(keeper)s
+        WHERE moved.posting_id = %(duplicate)s AND NOT EXISTS (
+            SELECT 1 FROM matches kept
+            WHERE kept.posting_id = %(keeper)s AND kept.profile_id IS NOT DISTINCT FROM moved.profile_id)
+    """, ids)
+    connection.execute("""
+        UPDATE posting_analysis SET posting_id = %(keeper)s
+        WHERE posting_id = %(duplicate)s
+          AND NOT EXISTS (SELECT 1 FROM posting_analysis WHERE posting_id = %(keeper)s)
+    """, ids)
+    connection.execute("""
+        DELETE FROM reviews kept USING reviews moved
+        WHERE kept.posting_id = %(keeper)s AND moved.posting_id = %(duplicate)s
+          AND moved.decided_at > kept.decided_at
+    """, ids)
+    connection.execute("""
+        UPDATE reviews SET posting_id = %(keeper)s
+        WHERE posting_id = %(duplicate)s AND NOT EXISTS (SELECT 1 FROM reviews WHERE posting_id = %(keeper)s)
+    """, ids)
+    for table in ("matches", "posting_analysis", "reviews"):
+        connection.execute(f"DELETE FROM {table} WHERE posting_id = %(duplicate)s", ids)
+
+
 def backfill_dedupe(connection):
     rows = connection.execute(
         """
@@ -154,6 +182,7 @@ def backfill_dedupe(connection):
             locations = combined_values(locations, duplicate[5])
             if duplicate[7] and (last_seen is None or duplicate[7] > last_seen):
                 last_seen = duplicate[7]
+            move_references(connection, duplicate[0], keeper[0])
             duplicate_ids.append(duplicate[0])
         connection.execute(
             """

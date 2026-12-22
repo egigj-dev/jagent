@@ -97,5 +97,6 @@ Local tests remain opt-in for database access;
 `uv run pytest` runs without that gate. Filter tests use explicit search terms
 and do not read personal configuration.
 
-`init-db` also merges duplicate postings and deletes the extra rows. On an existing
-database, back it up before running it.
+`init-db` also merges duplicate postings: each duplicate's matches, analysis and review
+move to the kept posting, then the duplicate row is deleted. Back up an existing
+database before running it.
