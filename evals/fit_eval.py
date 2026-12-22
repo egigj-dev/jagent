@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 
-from evals.data import ROOT, load, load_decision
-from evals.record_fit import load_profile, prompt_version, real_postings, versions
+from evals.data import ROOT, load, load_decision, load_profile
+from evals.record_fit import prompt_version, real_postings, versions
 from jagent.graph import APPLY_THRESHOLD
 
 SWEEP = tuple(range(10, 100, 10))   # thresholds to report; scores can sit well below the default

@@ -80,7 +80,6 @@ def test_himalayas_repeated_cursor_fails_instead_of_looping(monkeypatch):
 
 
 def test_remotive_keeps_all_jobs_with_one_request(monkeypatch):
-    freeze_time(monkeypatch, remotive)
     item = json.loads((FIXTURES / "remotive.json").read_text())["jobs"][0]
     data = {"jobs": [
         {**item, "id": name, "publication_date": date.isoformat()}

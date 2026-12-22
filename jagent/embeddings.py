@@ -1,28 +1,13 @@
 # Embedding API calls; settings come from .env/environment and texts are sent only to /embeddings.
 import math
-import os
-from pathlib import Path
 
 import httpx
 
+from jagent.settings import api_settings
+
 
 def embedding_settings():
-    values = {}
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    if env_path.exists():
-        for line in env_path.read_text().splitlines():
-            key, separator, value = line.partition("=")
-            if separator:
-                values[key.strip()] = value.strip().strip("\"'")
-    settings = {}
-    for name in ("EMBEDDINGS_BASE_URL", "EMBEDDINGS_API_KEY", "EMBEDDINGS_MODEL"):
-        value = os.environ.get(name, values.get(name))
-        if not value:
-            raise ValueError(f"Set {name} in .env or the environment")
-        settings[name] = value
-    if not settings["EMBEDDINGS_BASE_URL"].endswith("/v1"):
-        raise ValueError("EMBEDDINGS_BASE_URL must end in /v1")
-    return settings
+    return api_settings("EMBEDDINGS")
 
 
 def vector_text(vector):

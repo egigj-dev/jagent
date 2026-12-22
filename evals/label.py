@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 
 from evals.compare import convert
 from evals.data import (
-    DECISION_COMMENT, ROOT, job_text, load, load_decision, save, validate_decision, validate_labels,
+    DECISION_COMMENT, ROOT, job_text, load, load_decision, load_profile, save, validate_decision, validate_labels,
 )
 from evals.show import claim_origins
 from jagent.briefing.evidence import SYNONYMS, job_excerpts, mentions, profile_excerpts
@@ -52,7 +52,7 @@ def posting_context(posting_id):
         raise HTTPException(404, "Posting not found")
     posting = load(path)
     output = load(ROOT / "outputs" / path.name)
-    profile = (ROOT / "profile.md").read_text().split("\n", 1)[1]
+    profile = load_profile(ROOT)
     text = job_text(posting)
     jobs, profiles = job_excerpts(text), profile_excerpts(profile)
     drafts, _ = convert(output, jobs, profiles)

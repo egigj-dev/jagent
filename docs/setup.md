@@ -68,9 +68,8 @@ sudo systemctl enable --now jagent.timer jagent-web.service
 The pipeline runs at 07:00 Europe/Tirane and catches missed runs after reboot.
 It runs `jagent daily`, which attempts collection, matching, analysis and health checks
 while preserving source isolation. Outcomes are success (exit 0), degraded (exit 2,
-accepted by systemd), or failed (exit 1). Logs and stored stage times use UTC.
-See [Milestone A](milestone-a.md) for coverage policy, the additive schema upgrade,
-and deployment precautions. Check service logs with
+accepted by systemd), or failed (exit 1); [Architecture](architecture.md#daily-run)
+defines each outcome. Logs and stored stage times use UTC. Check service logs with
 `sudo journalctl -u jagent.service -u jagent-web.service -n 100 --no-pager`
 and the schedule with `sudo systemctl list-timers jagent.timer --all`.
 Run immediately with `sudo systemctl start jagent.service`.
@@ -98,6 +97,5 @@ Local tests remain opt-in for database access;
 `uv run pytest` runs without that gate. Filter tests use explicit search terms
 and do not read personal configuration.
 
-For the verified Atlas × Terminal + Milestone A release, follow the explicit
-[deployment and rollback plan](deployment-milestone-a.md); do not update the live
-development checkout or invoke the general deduplication backfill for this upgrade.
+`init-db` also merges duplicate postings and deletes the extra rows. On an existing
+database, back it up before running it.

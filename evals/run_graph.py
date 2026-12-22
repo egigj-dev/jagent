@@ -7,7 +7,7 @@ import time
 from jagent import analysis
 from jagent.graph import analyze_job, build_graph, chat_model, fit_and_draft, parse_salary_expectation
 
-from evals.data import ROOT, load
+from evals.data import ROOT, load, load_profile
 
 
 FILTERS_PATH = Path(__file__).resolve().parent.parent / "filters.json"
@@ -15,10 +15,6 @@ FILTERS_PATH = Path(__file__).resolve().parent.parent / "filters.json"
 
 def load_postings(root=ROOT):
     return [load(path) for path in sorted((root / "postings").glob("*.fixture"))]
-
-
-def load_profile(root=ROOT):
-    return (root / "profile.md").read_text().split("\n", 1)[1]
 
 
 def run_all(app, postings, profile, pause=0):

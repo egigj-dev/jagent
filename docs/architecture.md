@@ -1,10 +1,8 @@
 <!-- Architecture derived from source and schema; nodes name components/tables, messages name calls, and state labels describe computed posting eligibility. -->
 # Architecture
 
-Simplified PlantUML versions: [Components](components.puml),
-[Database entities](database-entities.puml), [Daily run](daily-run.puml),
-and [Posting lifecycle](posting-lifecycle.puml). The per-posting agent graph and the MCP server are
-described in [Agent graph and MCP server](#agent-graph-and-mcp-server).
+The per-posting agent graph and the MCP server are described in
+[Agent graph and MCP server](#agent-graph-and-mcp-server).
 
 Built from [schema.sql](../schema.sql), the [CLI](../jagent/cli.py),
 [runner](../jagent/runner.py), source adapters, matching, analysis, dashboard,
@@ -230,7 +228,14 @@ sequenceDiagram
 
 `daily.sh` delegates to `jagent daily`, which logs UTC stage times and attempts independent stages after a failure.
 Collection needs at least one successful, nonempty feed; source outages otherwise degrade the run.
-Critical-stage failures or no usable feed fail the run. See [Milestone A](milestone-a.md).
+Critical-stage failures or no usable feed fail the run.
+
+| Outcome | When | Exit code |
+| --- | --- | --- |
+| success | At least one source returned postings, matching and analysis had no failures, and health found no problems | 0 |
+| degraded | Some sources failed or health warned, or at most 10% of matching batches or analyses failed | 2 (systemd accepts it) |
+| failed | No source returned postings, a stage raised, or more than 10% of a stage's units failed | 1 |
+
 Each source is isolated; a failed source records an error run while later sources continue, including registered ATS boards.
 Matching reuses vectors by model, scores the best compatible profile section, and queues similarity ≥ 0.55 with percentile ≥ 97.
 Analysis reuses results by model; matching and analysis fail the CLI when all attempts fail or failures exceed 10%, while health flags source errors, stale non-ATS runs, and low full-feed yield.

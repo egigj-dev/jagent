@@ -13,5 +13,7 @@ Personal job-search pipeline. Python 3.12, uv, Postgres with pgvector in Docker.
 - When finished, report each "Done when" check with the exact command you ran and its output.
 
 ## Layout
-jagent/cli.py, db.py, models.py, runner.py, sources/<one file per source>.py
-tests/ (with tests/fixtures/ for saved sample responses), schema.sql, docker-compose.yml
+jagent/: the app (cli.py, settings.py, db.py, models.py, runner.py, matching.py, analysis.py, graph.py,
+dashboard.py, mcp_server.py), sources/<one file per source>.py, briefing/, templates/, static/
+evals/: offline LLM evaluation, with frozen data in evals/fixtures/
+tests/ (with tests/fixtures/ for saved sample responses), schema.sql, docker-compose.yml, deploy/, docs/

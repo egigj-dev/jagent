@@ -8,7 +8,7 @@ from jagent.briefing.evidence import (
     SYNONYMS, check, failed_rules, job_excerpts, mentions, normalize,
     profile_excerpts, text_version,
 )
-from evals.data import ROOT, job_text, load
+from evals.data import ROOT, job_text, load, load_profile
 
 SKILLS = tuple(SYNONYMS)
 NEGATIVE = re.compile(r"\b(?:lack\w*|missing|not\s+(?:shown|demonstrated|evident|mentioned|documented|listed)|no\s+(?:evidence|experience)|without|gap\w*|absen\w*)\b", re.I)
@@ -75,7 +75,7 @@ def adversarial_pass(posting, output, drafts, jobs, profiles, profile):
 
 
 def evaluate(root=ROOT):
-    profile = (root / "profile.md").read_text().split("\n", 1)[1]
+    profile = load_profile(root)
     profiles = profile_excerpts(profile)
     total = flagged = labeled = unsupported = missed = unmapped_count = 0
     rule_counts = Counter()

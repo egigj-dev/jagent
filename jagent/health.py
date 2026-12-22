@@ -41,7 +41,6 @@ def check_health() -> list[str]:
             if status == "error":
                 platform, slug = source.split(":", 2)[1:]
                 ats_errors.append(f"{platform}/{slug}")
-                continue
             continue
         reasons = []
         if status == "error":

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import httpx
 
-from evals.data import ROOT, job_text, load, save
+from evals.data import ROOT, job_text, load, load_profile, save
 from jagent import analysis
 from jagent.briefing.evidence import text_version
 
@@ -18,7 +18,7 @@ PRICING = {
 
 def record(root=ROOT):
     settings = analysis.llm_settings()
-    profile = (root / "profile.md").read_text().split("\n", 1)[1]
+    profile = load_profile(root)
     post = httpx.post
     for path in sorted((root / "postings").glob("*.fixture")):
         target = root / "outputs" / path.name

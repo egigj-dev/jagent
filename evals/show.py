@@ -3,7 +3,7 @@ import argparse
 import re
 
 from evals.compare import convert
-from evals.data import ROOT, job_text, load
+from evals.data import ROOT, job_text, load, load_profile
 from jagent.briefing.evidence import job_excerpts, profile_excerpts
 from jagent.profile import split_sections
 
@@ -23,7 +23,7 @@ def claim_origins(output, jobs, profiles):
 def show(posting_id):
     posting = load(ROOT / "postings" / f"{posting_id}.fixture")
     output = load(ROOT / "outputs" / f"{posting_id}.fixture")
-    profile = (ROOT / "profile.md").read_text().split("\n", 1)[1]
+    profile = load_profile(ROOT)
     text = job_text(posting)
     jobs = job_excerpts(text)
     profiles = profile_excerpts(profile)

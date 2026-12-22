@@ -11,6 +11,11 @@ def load(path):
     return json.loads(path.read_text().split("\n", 1)[1])
 
 
+def load_profile(root=ROOT):
+    # profile.md starts with a comment line that is not part of the profile.
+    return (root / "profile.md").read_text().split("\n", 1)[1]
+
+
 def save(path, data, comment):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"# {comment}\n" + json.dumps(data, ensure_ascii=False, indent=2) + "\n")

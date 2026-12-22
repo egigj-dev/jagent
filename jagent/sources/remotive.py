@@ -1,9 +1,7 @@
 # Remotive adapter; API_URL requests software jobs and publication dates use UTC.
-from datetime import UTC, datetime
-
 import httpx
 
-from jagent.models import Posting
+from jagent.models import Posting, utc_datetime
 
 API_URL = "https://remotive.com/api/remote-jobs?category=software-dev"
 
@@ -11,15 +9,12 @@ API_URL = "https://remotive.com/api/remote-jobs?category=software-dev"
 def parse_response(data: dict) -> list[Posting]:
     postings = []
     for item in data["jobs"]:
-        posted_at = datetime.fromisoformat(item["publication_date"])
-        if posted_at.tzinfo is None:
-            posted_at = posted_at.replace(tzinfo=UTC)
         location = item.get("candidate_required_location", "").strip()
         postings.append(Posting(
             source="remotive", source_id=str(item["id"]), url=item["url"],
             company=item["company_name"].strip(), title=item["title"],
             locations=[location] if location else [], remote=True,
-            posted_at=posted_at, description=item["description"],
+            posted_at=utc_datetime(item["publication_date"]), description=item["description"],
         ))
     return postings
 
