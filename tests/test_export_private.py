@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from evals import export_private, fit_eval, record_fit
-from evals.data import job_text, load
+from evals.data import job_text, load, load_profile
 from jagent import analysis
 from jagent.db import connect
 from jagent.graph import FitScore
@@ -73,7 +73,7 @@ def test_reviews_become_decisions_and_the_rest_is_counted_not_exported(review_db
 def test_the_real_profile_survives_including_its_first_line(review_db, tmp_path):
     export_private.export(review_db, tmp_path)
     assert (tmp_path / "profile.md").read_text().startswith("<!-- Private evaluation profile")
-    assert record_fit.load_profile(tmp_path) == PROFILE          # the tools drop line one, so nothing real is lost
+    assert load_profile(tmp_path) == PROFILE          # the tools drop line one, so nothing real is lost
 
 
 def test_null_fields_are_exported_as_empty_text(review_db, tmp_path):

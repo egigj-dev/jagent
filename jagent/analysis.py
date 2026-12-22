@@ -1,10 +1,8 @@
 # Analyze queued jobs; settings select the chat API and Analysis validates its JSON facts.
 import json
-import os
 import re
 import time
 from collections import Counter
-from pathlib import Path
 from typing import Literal
 
 from bs4 import BeautifulSoup
@@ -15,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from jagent.db import connect
 from jagent.profile import active_profile
+from jagent.settings import api_settings
 
 REQUEST_PAUSE_SECONDS = 1.5
 
@@ -52,22 +51,7 @@ class Analysis(BaseModel):
 
 
 def llm_settings():
-    values = {}
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    if env_path.exists():
-        for line in env_path.read_text().splitlines():
-            key, separator, value = line.partition("=")
-            if separator:
-                values[key.strip()] = value.strip().strip("\"'")
-    settings = {}
-    for name in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"):
-        value = os.environ.get(name, values.get(name))
-        if not value:
-            raise ValueError(f"Set {name} in .env or the environment")
-        settings[name] = value
-    if not settings["LLM_BASE_URL"].endswith("/v1"):
-        raise ValueError("LLM_BASE_URL must end in /v1")
-    return settings
+    return api_settings("LLM")
 
 
 def job_input(posting):

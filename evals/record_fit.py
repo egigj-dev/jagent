@@ -1,13 +1,12 @@
-# Record one fit-score call per real posting into fit/; this is the only eval script besides record.py
-# and run_graph.py that calls a model. A recording stores the prompt, profile and job versions it was made
-# with, so evals.fit_eval can tell when it is stale. Usage: uv run python -m evals.record_fit [root]
+# Record one fit-score call per real posting into fit/; this calls a model. A recording stores the prompt,
+# profile and job versions it was made with, so evals.fit_eval can tell when it is stale. Usage: uv run python -m evals.record_fit [root]
 import argparse
 from datetime import UTC, datetime
 import json
 from pathlib import Path
 import time
 
-from evals.data import ROOT, job_text, load, save
+from evals.data import ROOT, job_text, load, load_profile, save
 from jagent import analysis, graph
 from jagent.briefing.evidence import text_version
 from jagent.graph import chat_model, fit_and_draft
@@ -25,10 +24,6 @@ def prompt_version():
 def real_postings(root=ROOT):
     postings = [load(path) for path in sorted((root / "postings").glob("*.fixture"))]
     return [posting for posting in postings if not posting.get("adversarial")]
-
-
-def load_profile(root=ROOT):
-    return (root / "profile.md").read_text().split("\n", 1)[1]
 
 
 def versions(posting, profile):

@@ -4,6 +4,7 @@ import re
 
 import httpx
 
+from jagent import models
 from jagent.models import Posting
 
 PLATFORM_URLS = {
@@ -15,12 +16,10 @@ PLATFORM_URLS = {
 
 
 def utc_datetime(value):
-    if not value:
-        return None
+    # Lever sends milliseconds since the epoch; the other boards send ISO 8601 text.
     if isinstance(value, int | float):
         return datetime.fromtimestamp(value / 1000, UTC)
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    return models.utc_datetime(value)
 
 
 def locations(value):

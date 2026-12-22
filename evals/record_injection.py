@@ -9,9 +9,8 @@ import time
 from jagent import analysis
 from jagent.graph import chat_model, fit_and_draft
 
-from evals.data import load, save
+from evals.data import load, load_profile, save
 from evals.record_fit import prompt_version
-from evals.run_graph import load_profile
 
 CASES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "injection" / "cases.fixture"
 RECORDING = CASES.with_name("recorded.fixture")

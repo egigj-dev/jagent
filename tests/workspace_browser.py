@@ -2,11 +2,12 @@
 from pathlib import Path
 import os
 import sys
+import tempfile
 
 from playwright.sync_api import sync_playwright, expect
 
 base_url = sys.argv[1]
-artifacts = Path(os.environ.get('JAGENT_BROWSER_ARTIFACTS', '/tmp/jagent-milestone-a-review/browser'))
+artifacts = Path(os.environ.get('JAGENT_BROWSER_ARTIFACTS', Path(tempfile.gettempdir()) / 'jagent-browser'))
 artifacts.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True)

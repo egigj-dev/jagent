@@ -2,14 +2,13 @@
 import json
 import re
 import time
-from datetime import UTC, datetime
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 import httpx
 
 from jagent.db import connect
-from jagent.models import Posting
+from jagent.models import Posting, utc_datetime
 from jagent.sources.jobposting import job_locations, job_remote
 
 LIST_URL = "https://djinni.co/jobs/"
@@ -40,20 +39,13 @@ def parse_response(html: str) -> list[Posting]:
         if not match:
             continue
         job = jobs_by_id.get(match.group(1), {})
-        posted_at = None
-        if job.get("datePosted"):
-            posted_at = datetime.fromisoformat(job["datePosted"].replace("Z", "+00:00"))
-            if posted_at.tzinfo is None:
-                posted_at = posted_at.replace(tzinfo=UTC)
-            else:
-                posted_at = posted_at.astimezone(UTC)
         description = card.select_one(".js-original-text")
         postings.append(Posting(
             source="djinni", source_id=match.group(1), url=url,
             company=company.get_text(" ", strip=True),
             title=title.get_text(" ", strip=True),
             description=description.get_text("\n", strip=True) if description else None,
-            posted_at=posted_at,
+            posted_at=utc_datetime(job.get("datePosted")),
             locations=job_locations(job), remote=job_remote(job),
         ))
     return postings

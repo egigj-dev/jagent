@@ -9,8 +9,8 @@ import pytest
 from langgraph.types import Command, RetryPolicy
 from pydantic import ValidationError
 
-from evals.data import ROOT, load
-from evals.run_graph import load_postings, load_profile, run_all
+from evals.data import ROOT, load, load_profile
+from evals.run_graph import load_postings, run_all
 from jagent import analysis, graph
 from jagent.graph import (
     APPLY_THRESHOLD, APPROVED, FitScore, build_graph, fit_and_draft, parse_salary_expectation, salary_ok,

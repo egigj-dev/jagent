@@ -48,7 +48,7 @@ recording time, input hashes, token usage, estimated cost, and latency.
 `labels/` uses zero-based converted claim indices with `supported` or
 `unsupported` values. Empty `claims` and null `missed_requirements` mean
 unlabeled; an empty missed-requirements list means a human reviewed the case
-and found none. No human labels have been supplied.
+and found none.
 
 The synthetic profile preserves six section headings, with entirely invented
 body text. The scheduling sentence is a synthetic disclosure canary.

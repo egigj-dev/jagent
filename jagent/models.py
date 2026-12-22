@@ -4,6 +4,14 @@ from datetime import UTC, datetime
 from pydantic import BaseModel, field_validator
 
 
+def utc_datetime(value):
+    # ISO 8601 text from a source; a missing offset means UTC. Empty values give None.
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value)
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+
+
 class Posting(BaseModel):
     id: int | None = None
     source: str

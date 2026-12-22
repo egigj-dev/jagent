@@ -3,14 +3,13 @@ import json
 import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 import httpx
 
 from jagent.db import connect
-from jagent.models import Posting
+from jagent.models import Posting, utc_datetime
 from jagent.sources.jobposting import job_locations, job_remote
 
 LIST_URL = "https://staff.al/sq/job-list"
@@ -73,26 +72,12 @@ def parse_detail(html: str, posting: Posting) -> Posting:
             break
     if job:
         company = job.get("hiringOrganization", {}).get("name")
-        posted_at = None
-        expires_at = None
-        if job.get("datePosted"):
-            posted_at = datetime.fromisoformat(job["datePosted"].replace("Z", "+00:00"))
-            if posted_at.tzinfo is None:
-                posted_at = posted_at.replace(tzinfo=UTC)
-            else:
-                posted_at = posted_at.astimezone(UTC)
-        if job.get("validThrough"):
-            expires_at = datetime.fromisoformat(job["validThrough"].replace("Z", "+00:00"))
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=UTC)
-            else:
-                expires_at = expires_at.astimezone(UTC)
         return posting.model_copy(update={
             "title": job.get("title") or posting.title,
             "company": company or posting.company,
             "description": job.get("description"),
-            "posted_at": posted_at,
-            "expires_at": expires_at,
+            "posted_at": utc_datetime(job.get("datePosted")),
+            "expires_at": utc_datetime(job.get("validThrough")),
             "locations": job_locations(job, default=["Albania"]),
             "remote": job_remote(job),
         })

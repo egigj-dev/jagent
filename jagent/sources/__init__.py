@@ -1,1 +1,1 @@
-# Source adapters will live in this package; no sources are configured yet.
+# Source adapters: each module's fetch() returns Posting objects; runner.SOURCES lists the named ones.
