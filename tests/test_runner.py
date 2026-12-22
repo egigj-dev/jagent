@@ -151,6 +151,68 @@ def test_reimport_refreshes_deadline_and_restores_matching_eligibility(source):
         )
 
 
+def test_duplicate_without_deadline_keeps_known_deadline():
+    if os.environ.get("JAGENT_TEST_POSTGRES") != "1":
+        pytest.skip("Set JAGENT_TEST_POSTGRES=1 to test duplicate merges in a temporary table")
+    with connect() as connection:
+        schema = (Path(__file__).resolve().parent.parent / "schema.sql").read_text()
+        start = schema.index("CREATE TABLE IF NOT EXISTS postings (")
+        statement = schema[start:schema.index(";", start) + 1]
+        connection.execute(statement.replace("CREATE TABLE IF NOT EXISTS", "CREATE TEMP TABLE"))
+        now = datetime.now(UTC)
+        deadline = now + timedelta(days=10)
+        first = Posting(source="kosovajob", source_id="1", company="Example", title="Engineer",
+                        url="https://one.example/job", expires_at=deadline)
+        # The same job on a board that publishes no deadline.
+        duplicate = first.model_copy(update={"source": "djinni", "url": "https://two.example/job",
+                                             "expires_at": None})
+        assert runner.save_postings(connection, [first], now) == 1
+        assert runner.save_postings(connection, [duplicate], now) == 0
+        assert connection.execute("SELECT expires_at, other_urls FROM postings").fetchall() == [
+            (deadline, [duplicate.url]),
+        ]
+
+
+def test_backfill_moves_references_to_kept_posting():
+    if os.environ.get("JAGENT_TEST_POSTGRES") != "1":
+        pytest.skip("Set JAGENT_TEST_POSTGRES=1 to test the backfill in temporary tables")
+    with connect() as connection:
+        schema = (Path(__file__).resolve().parent.parent / "schema.sql").read_text()
+        for name in ("postings", "profile", "matches", "posting_analysis", "reviews"):
+            start = schema.index(f"CREATE TABLE IF NOT EXISTS {name} (")
+            statement = schema[start:schema.index(";", start) + 1]
+            connection.execute(statement.replace("CREATE TABLE IF NOT EXISTS", "CREATE TEMP TABLE"))
+        earlier = datetime(2026, 10, 1, tzinfo=UTC)
+        later = datetime(2026, 10, 2, tzinfo=UTC)
+        # Posting 1 is kept (seen first); posting 2 is the same job and gets merged into it.
+        connection.execute("""
+            INSERT INTO postings (id, source, source_id, company, title, url, first_seen) VALUES
+                (1, 'one', '1', 'Example', 'Engineer', 'https://one.example/job', %s),
+                (2, 'two', '2', 'Example', 'Engineer', 'https://two.example/job', %s)
+        """, (earlier, later))
+        connection.execute("INSERT INTO profile (id, text) VALUES (1, 'p1'), (2, 'p2')")
+        connection.execute("INSERT INTO matches (posting_id, profile_id, similarity) "
+                           "VALUES (1, 1, 0.7), (2, 1, 0.6), (2, 2, 0.8)")
+        connection.execute("INSERT INTO posting_analysis (posting_id, seniority, model) VALUES (2, 'mid', 'model-x')")
+        connection.execute("INSERT INTO reviews (posting_id, action, reason, decided_at) "
+                           "VALUES (1, 'skip', 'other', %s), (2, 'apply', NULL, %s)", (earlier, later))
+        runner.backfill_dedupe(connection)
+        assert connection.execute("SELECT id, other_urls FROM postings").fetchall() == [
+            (1, ["https://two.example/job"]),
+        ]
+        # The kept posting's own match wins; a match for another profile moves over.
+        assert connection.execute(
+            "SELECT posting_id, profile_id, similarity FROM matches ORDER BY profile_id"
+        ).fetchall() == [(1, 1, 0.7), (1, 2, 0.8)]
+        assert connection.execute("SELECT posting_id, seniority FROM posting_analysis").fetchall() == [
+            (1, "mid"),
+        ]
+        # The later decision wins.
+        assert connection.execute("SELECT posting_id, action, decided_at FROM reviews").fetchall() == [
+            (1, "apply", later),
+        ]
+
+
 def test_source_failure_preserves_successful_postings(monkeypatch):
     if os.environ.get("JAGENT_TEST_POSTGRES") != "1":
         pytest.skip("Set JAGENT_TEST_POSTGRES=1 to test source isolation in temporary tables")
