@@ -36,10 +36,19 @@ def parse_greenhouse(data, slug):
             source=f"ats:greenhouse:{slug}", source_id=str(job["id"]),
             url=job.get("absolute_url"), company=slug, title=job["title"],
             locations=locations(job.get("location")), description=job.get("content"),
-            posted_at=utc_datetime(job.get("updated_at") or job.get("first_published")),
+            # updated_at changes with every edit, which would make old jobs look new.
+            posted_at=utc_datetime(job.get("first_published") or job.get("updated_at")),
         )
         for job in data.get("jobs", [])
     ]
+
+
+def lever_description(job):
+    # Lever keeps sections such as the requirements in lists, outside the main description.
+    sections = [f"<h3>{section.get('text') or ''}</h3>\n{section.get('content') or ''}"
+                for section in job.get("lists") or []]
+    main = job.get("descriptionPlain") or job.get("description")
+    return "\n".join(part for part in [main, *sections] if part) or None
 
 
 def parse_lever(data, slug):
@@ -48,7 +57,7 @@ def parse_lever(data, slug):
             source=f"ats:lever:{slug}", source_id=job["id"],
             url=job.get("hostedUrl") or job.get("applyUrl"), company=slug,
             title=job["text"], locations=locations(job.get("categories", {}).get("location")),
-            description=job.get("descriptionPlain") or job.get("description"),
+            description=lever_description(job),
             posted_at=utc_datetime(job.get("createdAt")),
         )
         for job in data

@@ -1,4 +1,6 @@
 # HTML source tests; FIXTURES holds the saved listing pages and CARD_SELECTORS match cards.
+from contextlib import nullcontext
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -6,6 +8,7 @@ from bs4 import BeautifulSoup
 import httpx
 import pytest
 
+from jagent.db import connect
 from jagent.models import Posting
 from jagent.sources import djinni, kosovajob, staffal
 from jagent.sources.jobposting import job_locations, job_remote
@@ -104,3 +107,14 @@ def test_djinni_fixture_reads_real_json_ld_locations():
     assert all(isinstance(posting.locations, list) for posting in postings)
     assert any(posting.locations for posting in postings)
     assert all(isinstance(posting.remote, bool) for posting in postings)
+
+
+def test_kosovajob_fetches_stored_postings_without_description_again(monkeypatch):
+    if os.environ.get("JAGENT_TEST_POSTGRES") != "1":
+        pytest.skip("Set JAGENT_TEST_POSTGRES=1 to read known postings from a temporary table")
+    with connect() as connection:
+        connection.execute("CREATE TEMP TABLE postings (source text, source_id text, description text)")
+        connection.execute("INSERT INTO postings VALUES ('kosovajob', 'complete', 'The full ad'), "
+                           "('kosovajob', 'emptied', NULL), ('staffal', 'other', 'The full ad')")
+        monkeypatch.setattr(kosovajob, "connect", lambda: nullcontext(connection))
+        assert kosovajob.known_source_ids() == {"complete"}
