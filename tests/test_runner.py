@@ -173,6 +173,48 @@ def test_duplicate_without_deadline_keeps_known_deadline():
         ]
 
 
+# What a listing shows for a job whose full ad is already stored: StaffAl's sitemap has a title guessed from the
+# address and no company; KosovaJob's cards can word the title differently from the ad page.
+@pytest.mark.parametrize("listing", [
+    {"source": "staffal", "title": "Engineer Tirane", "company": None},
+    {"source": "kosovajob", "title": "Engineer (m/f)", "company": "Example"},
+])
+def test_listing_without_description_keeps_the_stored_ad(listing):
+    if os.environ.get("JAGENT_TEST_POSTGRES") != "1":
+        pytest.skip("Set JAGENT_TEST_POSTGRES=1 to test reimports in a temporary table")
+    with connect() as connection:
+        schema = (Path(__file__).resolve().parent.parent / "schema.sql").read_text()
+        start = schema.index("CREATE TABLE IF NOT EXISTS postings (")
+        statement = schema[start:schema.index(";", start) + 1]
+        connection.execute(statement.replace("CREATE TABLE IF NOT EXISTS", "CREATE TEMP TABLE"))
+        now = datetime.now(UTC)
+        later = now + timedelta(days=1)
+        full = Posting(source=listing["source"], source_id="1", url="https://one.example/job", company="Example",
+                       title="Engineer", locations=["Tirane", "Albania"], remote=True, description="The full ad",
+                       posted_at=now - timedelta(days=2), expires_at=now + timedelta(days=10))
+        seen_again = Posting(**listing, source_id="1", url=full.url, locations=["Albania"], remote=False)
+        stored = "SELECT company, title, locations, remote, description, posted_at, dedupe_key FROM postings"
+        assert runner.save_postings(connection, [full], now) == 1
+        before = connection.execute(stored).fetchall()
+        assert runner.save_postings(connection, [seen_again], later) == 0
+        assert connection.execute(stored).fetchall() == before
+        assert connection.execute("SELECT expires_at, last_seen FROM postings").fetchall() == [
+            (full.expires_at, later),
+        ]
+
+        # A deadline on the listing still counts, and a complete ad still replaces everything.
+        extended = seen_again.model_copy(update={"expires_at": now + timedelta(days=30)})
+        runner.save_postings(connection, [extended], later)
+        assert connection.execute("SELECT expires_at, description FROM postings").fetchall() == [
+            (extended.expires_at, "The full ad"),
+        ]
+        edited = full.model_copy(update={"title": "Senior Engineer", "description": "The edited ad"})
+        runner.save_postings(connection, [edited], later)
+        assert connection.execute("SELECT title, description FROM postings").fetchall() == [
+            ("Senior Engineer", "The edited ad"),
+        ]
+
+
 def test_backfill_moves_references_to_kept_posting():
     if os.environ.get("JAGENT_TEST_POSTGRES") != "1":
         pytest.skip("Set JAGENT_TEST_POSTGRES=1 to test the backfill in temporary tables")

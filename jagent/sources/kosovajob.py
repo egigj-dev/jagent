@@ -51,9 +51,10 @@ def parse_detail(html: str, posting: Posting) -> Posting:
 
 
 def known_source_ids() -> set[str]:
+    # Postings stored without a description are fetched again.
     with connect() as connection:
         return {row[0] for row in connection.execute(
-            "SELECT source_id FROM postings WHERE source = 'kosovajob'"
+            "SELECT source_id FROM postings WHERE source = 'kosovajob' AND description IS NOT NULL"
         )}
 
 

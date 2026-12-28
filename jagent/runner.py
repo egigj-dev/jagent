@@ -105,7 +105,19 @@ def save_postings(connection, postings, seen_at, inserted_postings=None):
             new += 1
             if inserted_postings is not None:
                 inserted_postings.append(posting)
-        else:
+            continue
+        # Listings of already fetched ads carry no description and rougher fields: keep the stored ad.
+        kept = connection.execute(
+            """
+            UPDATE postings SET last_seen = %(seen_at)s,
+                expires_at = COALESCE(%(expires_at)s, expires_at)
+            WHERE source = %(source)s AND source_id = %(source_id)s
+              AND description IS NOT NULL AND %(description)s::text IS NULL
+            RETURNING id
+            """,
+            values,
+        ).fetchone()
+        if not kept:
             connection.execute(
                 """
                 UPDATE postings SET url = %(url)s, company = %(company)s,
