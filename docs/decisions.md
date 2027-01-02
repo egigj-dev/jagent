@@ -100,3 +100,11 @@ recordings stale, so a prompt change cannot pass on old outputs.
 **Alternative:** Expose drafting or applying, or serve MCP over HTTP.
 **Why:** Least privilege: other agents can use the scorer without gaining any action. Stdio opens no
 port; remote clients connect through SSH.
+
+## A file lake for skill counts
+
+**Choice:** Copy postings to Parquet files in three layers and count skills there with DuckDB and plain SQL.
+**Alternative:** Run the counts on the live Postgres, or use Spark.
+**Why:** Searching every job text for dozens of patterns would compete with the dashboard for the same small
+server. A saved copy also keeps what a posting said before it changed. The data fits on one machine, so Spark
+would add a cluster to look after and no speed. [Details](skill-lake.md).

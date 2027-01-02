@@ -1,7 +1,9 @@
 # Command-line entry point; schema_path locates the SQL used by init-db.
 import argparse
+from datetime import UTC, datetime
 from pathlib import Path
 
+from jagent import lake
 from jagent.db import connect
 from jagent.analysis import analyze
 from jagent.health import WARNING_ONLY_SOURCES, check_health, duapune_freshness, operational_problems
@@ -19,6 +21,23 @@ def retry_exit_code(failures, attempted):
     return int(processing_outcome(failures, attempted) == "failed")
 
 
+def update_lake():
+    folder = lake.lake_dir()
+    copied = lake.extract(datetime.now(UTC).date().isoformat(), folder)
+    counts = lake.build(folder)
+    print(f"Copied {copied} new or changed postings. The lake holds {counts['silver']} jobs; all checks passed.")
+    return 0
+
+
+def show_skills(role):
+    rows = lake.skill_demand(lake.lake_dir(), [role] if role else lake.ROLES)
+    print(f"{rows[0][2] if rows else 0} {role or 'data, ML and AI engineer'} postings")
+    for skill, named, _, share in rows:
+        if named:
+            print(f"{skill:26}{named:6}{share:7.0%}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog="jagent")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -28,6 +47,9 @@ def main():
     commands.add_parser("filter-report", help="Report active postings passing profile filters")
     commands.add_parser("match", help="Embed and rank postings against the active profile")
     commands.add_parser("analyze", help="Extract job facts and explain queued matches")
+    commands.add_parser("lake", help="Copy postings into the lake and count the skills they ask for")
+    skills_parser = commands.add_parser("skills", help="Show which skills the collected jobs ask for")
+    skills_parser.add_argument("--role", choices=lake.ROLES)
     commands.add_parser("serve", help="Serve the review dashboard on 127.0.0.1:8000")
     profile_parser = commands.add_parser("profile", help="Store profile versions")
     profile_commands = profile_parser.add_subparsers(dest="profile_command", required=True)
@@ -57,6 +79,12 @@ def main():
             print(str(error))
             return 1
         return retry_exit_code(result["batches_skipped"], result["batches_attempted"])
+    if args.command in ("lake", "skills"):
+        try:
+            return show_skills(args.role) if args.command == "skills" else update_lake()
+        except ValueError as error:
+            print(str(error))
+            return 1
     if args.command == "profile":
         profile_id = set_profile(args.text_path, args.filters_path)
         print(f"Profile version {profile_id} is active.")
