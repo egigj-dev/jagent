@@ -37,7 +37,7 @@ def skills_in(tmp_path, description):
     ("Built with Spark/Kafka, PySpark a plus", ["Kafka", "Spark"]),
     ("<p>Nice team. Spark your curiosity, be the glue, work on a bedrock of trust.</p>", []),
     ("We are a MySQL shop storing rags", []),
-    ('<a href="https://aws.example/azure">Apply</a>', []),
+    ('<a class="azure databricks">Apply</a>', []),
     ("CI / CD on Amazon Web Services&nbsp;and GCP", ["AWS", "CI/CD", "Google Cloud"]),
 ])
 def test_skills_come_from_the_words_a_reader_sees(tmp_path, description, expected):
