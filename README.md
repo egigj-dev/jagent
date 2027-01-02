@@ -85,6 +85,17 @@ Edit those files with your database credentials, API settings and search profile
 Then follow the [setup guide](docs/setup.md) to start the database, run the
 pipeline and open the dashboard. It also covers tests and optional deployment.
 
+### Which skills do the jobs ask for?
+
+```bash
+uv run jagent lake                          # copy new postings into the lake and recount
+uv run jagent skills --role data_engineer   # print the counts
+```
+
+`jagent lake` keeps the collected postings as Parquet files in three layers and publishes new counts only
+when its quality checks pass. It runs on your own machine, and nothing is sent anywhere.
+[How it works and why](docs/skill-lake.md).
+
 ### MCP server
 
 `uv run python -m jagent.mcp_server` starts an MCP server over stdio with one
@@ -108,4 +119,5 @@ are sent to the configured API providers. The dashboard is intended for local ac
 - Filter postings by work location with a rule instead of the model.
 - Collect apply/skip feedback from the dashboard and publish a fit-accuracy baseline.
 - Run the agent graph in the daily pipeline.
+- Keep the skill lake on S3 and query it with Athena, set up with Terraform.
 - Deploy to AWS with SAM and track model cost and latency.

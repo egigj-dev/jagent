@@ -8,8 +8,10 @@ __pycache__/
 profile.md
 filters.json
 imports/
+/lake/
 .env
 *.sql
+!jagent/lake/*.sql
 
 # Private evaluation inputs and recordings stay local.
 evals/private/
